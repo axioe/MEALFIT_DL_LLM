@@ -132,4 +132,37 @@ class PoseAnalysisApiTest {
         mvc.perform(post(URL).with(TestJwt.user(31L)).contentType(MediaType.APPLICATION_JSON).content(body("푸시업", 30)))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("WORKOUT_POSE_003"));
     }
+
+    // QA-35: 요청에 영상·이미지·사용자 식별값이 섞여 와도 AI 서비스에는 운동·fps·좌표만 보낸다 (NFR-SEC-05)
+    @Test
+    void qa35OnlyExerciseFpsAndCoordinatesReachAiService() throws Exception {
+        Map<String, Object> request = new java.util.HashMap<>(mapper.readValue(body("푸시업", 30), Map.class));
+        request.put("video", "data:video/mp4;base64,AAAA");
+        request.put("image", "data:image/png;base64,BBBB");
+        request.put("userId", 999);
+        flask.expect(requestTo("http://flask.test/ai/pose/exercises")).andRespond(withSuccess(EXERCISES, MediaType.APPLICATION_JSON));
+        flask.expect(requestTo("http://flask.test/ai/pose/analyze"))
+                .andExpect(sent -> {
+                    Map<String, Object> forwarded = mapper.readValue(sent.getBody().toString(),
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+                    org.assertj.core.api.Assertions.assertThat(forwarded.keySet()).containsExactlyInAnyOrder("exercise", "fps", "frames");
+                    org.assertj.core.api.Assertions.assertThat(sent.getBody().toString()).doesNotContain("base64", "userId");
+                })
+                .andRespond(withSuccess(OK, MediaType.APPLICATION_JSON));
+        mvc.perform(post(URL).with(TestJwt.user(31L)).contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+        flask.verify();
+    }
+
+    // QA-35: 자세 판별 플래그가 꺼져도 운동 루틴·기록 API는 그대로 동작한다 (판정 메뉴만 숨김)
+    @Test
+    void qa35WorkoutFlowWorksWhenPoseFlagIsOff() throws Exception {
+        var off = new PoseAnalysisService(new PoseAiClient(RestClient.builder().baseUrl("http://flask.test").build()), false);
+        org.mockito.Mockito.doAnswer(call -> off.exercises()).when(service).exercises();
+        mvc.perform(get("/api/v1/workout/pose-exercises").with(TestJwt.user(31L)))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("WORKOUT_POSE_003"));
+        mvc.perform(get("/api/v1/workout-routines/current").with(TestJwt.user(31L))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/workout-logs/summary").with(TestJwt.user(31L))).andExpect(status().isOk());
+        flask.verify();
+    }
 }
