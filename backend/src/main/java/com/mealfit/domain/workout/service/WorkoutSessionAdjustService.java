@@ -185,10 +185,12 @@ public class WorkoutSessionAdjustService {
         int rotation = Math.floorMod(
             RoutineTemplateGenerator.seedOf(userId, sessionDate) + sessionDate.getDayOfMonth(), 997
         );
+        // "강하게" 요청이고 고강도가 허용되면 허용 개수 안에서 고강도 운동을 먼저 고른다 (날짜 회전값에 맡기지 않음)
+        boolean preferHigh = adjustment.intensityIntent() == IntensityIntent.HARDER && highPolicy.highAllowed() > 0;
         SessionPlan candidate = targetFocus == SessionFocus.RECOVERY
             ? defaultRoutineProvider.build(conditions, byCode, sessionDate)
             : sessionComposer.compose(conditions, catalog, sessionDate, targetFocus,
-                highPolicy.intensityCap(), highPolicy.highAllowed(), rotation);
+                highPolicy.intensityCap(), highPolicy.highAllowed(), rotation, preferHigh);
 
         SessionPlan validated = validateOrFallback(candidate, conditions, byCode, highPolicy.highAllowed(), sessionDate);
         if (validated == null) {
