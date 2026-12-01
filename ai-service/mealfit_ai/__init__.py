@@ -48,7 +48,9 @@ def create_app(config=None):
     app.config.update(OCR_PYTHON=os.getenv('OCR_PYTHON', sys.executable),
                       OCR_DET_MODEL_DIR=os.getenv('OCR_DET_MODEL_DIR', ''),
                       OCR_REC_MODEL_DIR=os.getenv('OCR_REC_MODEL_DIR', ''),
-                      OCR_TIMEOUT_SECONDS=8)
+                      OCR_TIMEOUT_SECONDS=8,
+                      OCR_AUX_ENABLED=os.getenv('OCR_AUX_ENABLED', 'false').lower() == 'true',
+                      OCR_AUX_REC_MODEL_DIR=os.getenv('OCR_AUX_REC_MODEL_DIR', ''))
     # 자세 판별 모델 폴더(manifest.json). 비어 있으면 판정 요청에 503 POSE_003
     app.config.update(POSE_MODEL_DIR=os.getenv('POSE_MODEL_DIR', ''),
                       POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
