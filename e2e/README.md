@@ -40,3 +40,20 @@ PL 담당 범위(알레르기 · 알레르기 반영 추천 · 레시피 알레�
   계정 정보는 `.auth/users.json`(git 제외)에만 남는다.
 - 결과: `results/html`(실행 보고서) · `results/results.json` · `results/screens`(케이스별 캡처).
 - PostgreSQL로 돌릴 때는 1번의 `spring.datasource.url`을 로컬 PostgreSQL로 바꾸고, `global-setup.js`의 인증 처리 부분을 psql로 바꾼다.
+
+### LLM 켠 실행 (BB-RA-03)
+
+BB-RA-03(다른 회원 개인 레시피 404)은 LLM이 만든 개인 레시피가 있어야 해서 기본 실행에서는 건너뛴다.
+`test` 프로필은 백엔드의 AI 호출(`FlaskMealPlanAiClient`, `@Profile("!test")`)이 꺼져 있으므로 다른 프로필 이름으로 띄우고 DB·키는 인자로 넘긴다.
+
+1. 로컬 Ollama에 `gemma4:e2b`가 있어야 한다 (`ollama list`).
+2. AI 서비스: `cd ai-service && HOST=127.0.0.1 PORT=18000 LLM_BASE_URL=http://127.0.0.1:11434 LLM_TIMEOUT_SECONDS=280 python app.py`
+3. 백엔드 (H2 파일 DB · 테스트 JWT 키, 운영 DB 미연결):
+
+   ```bash
+   cd backend
+   H2="jdbc:h2:file:<경로>/e2edb;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;AUTO_SERVER=TRUE"
+   DB_URL="$H2" DB_USERNAME=sa DB_PASSWORD= AI_SERVICE_URL=http://127.0.0.1:18000 AI_READ_TIMEOUT=300s MAIL_PROVIDER=log    GOOGLE_CLIENT_ID=disabled NAVER_CLIENT_ID=disabled KAKAO_CLIENT_ID=disabled    ./gradlew bootTestRun --args="--spring.profiles.active=e2e --server.port=18080 --spring.datasource.url=$H2 --spring.datasource.username=sa      --spring.datasource.password= --spring.datasource.driver-class-name=org.h2.Driver      --spring.flyway.locations=classpath:db/migration/postgresql,classpath:db/vendor/{vendor},classpath:db/testdata      --jwt.secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= --mealfit.auth.mail-provider=log"
+   ```
+
+4. 테스트: `E2E_LLM=1 E2E_H2_JAR=<h2 jar> E2E_H2_URL="$H2" npx playwright test allergen-check --project=api` (CPU 기준 약 2분)
