@@ -5,6 +5,7 @@ import io
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -52,6 +53,56 @@ def read_lines(engine, encoded, include_boxes=False):
     return lines
 
 
+# 겹침 분할 좌표를 전체 영수증 좌표로 복원하며 원문은 워커 밖에 저장하지 않음
+def read_receipt_lines(engine, payload):
+    import numpy as np
+    from PIL import Image
+    images=payload.get('images')
+    if images is None:
+        images=[dict(image=payload['image'],offset=0)]
+    if not isinstance(images,list) or not 1<=len(images)<=5:
+        raise ValueError('분할 개수 오류')
+    lines=[]
+    text_length=0
+    started=time.perf_counter()
+    previous_end=None
+    for tile_index,tile in enumerate(images):
+        offset=tile.get('offset',0)
+        if isinstance(offset,bool) or not isinstance(offset,int) or not 0<=offset<=6200:
+            raise ValueError('분할 위치 오류')
+        with Image.open(io.BytesIO(base64.b64decode(tile['image'],validate=True))) as image:
+            if image.width>1280 or image.height>1600:
+                raise ValueError('분할 크기 오류')
+            pixels=np.asarray(image.convert('RGB'))[:,:,::-1].copy()
+            height=image.height
+        lower=(previous_end+offset)/2 if previous_end is not None else offset
+        next_offset=images[tile_index+1].get('offset') if tile_index+1<len(images) else None
+        if next_offset is not None and (isinstance(next_offset,bool) or not isinstance(next_offset,int) or next_offset<=offset):
+            raise ValueError('분할 순서 오류')
+        upper=(offset+height+next_offset)/2 if next_offset is not None else offset+height
+        previous_end=offset+height
+        for result in engine.predict(input=pixels,text_det_limit_side_len=1280,text_det_limit_type='max'):
+            boxes=result.get('rec_polys',[])
+            for index,(text,score) in enumerate(zip(result.get('rec_texts',[]),result.get('rec_scores',[]))):
+                if not isinstance(text,str) or not text.strip():
+                    continue
+                if len(images)>1:
+                    if index>=len(boxes):
+                        raise ValueError('분할 좌표 누락')
+                    center=sum(float(point[1]) for point in boxes[index])/4+offset
+                    if not lower<=center<upper:
+                        continue
+                text=text[:256]
+                if len(lines)>=512 or text_length+len(text)>16384:
+                    return lines,dict(ocr_ms=round((time.perf_counter()-started)*1000),truncated=True)
+                text_length+=len(text)
+                line=dict(text=text,confidence=float(score))
+                if index<len(boxes):
+                    line['box']=[[float(point[0]),float(point[1])+offset] for point in boxes[index]]
+                lines.append(line)
+    return lines,dict(ocr_ms=round((time.perf_counter()-started)*1000),truncated=False)
+
+
 # 라이브러리 출력과 오류 원문을 프로토콜 및 서비스 로그에서 분리함.
 def main():
     output = sys.stdout
@@ -69,8 +120,13 @@ def main():
         try:
             payload = json.loads(raw)
             with contextlib.redirect_stdout(sys.stderr):
-                lines = read_lines(engine, payload['image'], payload.get('mode') == 'receipt')
+                if payload.get('mode')=='receipt':
+                    lines,metrics=read_receipt_lines(engine,payload)
+                else:
+                    lines,metrics=read_lines(engine,payload['image']),None
             response = {'status': 'SUCCESS', 'lines': lines}
+            if metrics is not None:
+                response['metrics']=metrics
         except (ImportError, ModuleNotFoundError, FileNotFoundError):
             response = {'status': 'UNAVAILABLE'}
         except Exception:
