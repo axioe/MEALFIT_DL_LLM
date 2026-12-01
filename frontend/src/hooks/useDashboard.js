@@ -1,27 +1,34 @@
 import { useInventory } from '@/hooks/useInventory'
-import { useShopping } from '@/hooks/useShopping'
-import { useMealPlans } from '@/hooks/useMealPlans'
-import { intakeApi } from '@/api/intake'
-import { pickExpiringLots } from '@/models/dashboard'
-import { SHOPPING_ITEM_STATUS } from '@/lib/enums'
 import { useSessionMutation } from '@/hooks/useSessionMutation'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { dashboardApi } from '@/api/dashboard'
 import { queryKeys } from '@/api/queryKeys'
 
+// [대시보드] GET /api/v1/dashboard 실데이터 집계 API를 단일 소스로 조회한다 (DOM-06, QA-22·32).
 export function useDashboard(date) {
-  const plans = useMealPlans(date)
+  const summary = useQuery({
+    queryKey: queryKeys.dashboard.byDate(date),
+    queryFn: ({ signal }) => dashboardApi.getDashboard(date, signal),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  })
+  // 상단 오늘 저녁 배너(HomeDinner)의 레시피 재료 충족 여부 비교와 첫 방문 판별에 냉장고 그룹이 필요하다.
   const fridge = useInventory()
-  const shopping = useShopping()
-  const logs = useQuery({ queryKey: queryKeys.intake.byDate(date), queryFn: ({ signal }) => intakeApi.getByDate(date, signal), staleTime: 0, retry: false })
-  const intake = new Map((logs.data ?? []).map(log => [log.mealPlanId, log.intakeStatus]))
-  const meals = (plans.data?.mealPlans ?? []).map(plan => ({ ...plan, intakeStatus: intake.get(plan.id) ?? null }))
+  const shared = {
+    isPending: summary.isPending,
+    isError: summary.isError,
+    error: summary.error,
+    refetch: () => summary.refetch(),
+  }
+
   return {
-    plans, fridge,
-    meals: { data: { meals }, isPending: plans.isPending || logs.isPending, isError: plans.isError || logs.isError,
-      error: plans.error ?? logs.error, refetch: () => Promise.all([plans.refetch(), logs.refetch()]) },
-    inventory: { ...fridge, data: fridge.data && { expiringLots: pickExpiringLots(fridge.data) } },
-    shopping: { ...shopping, data: shopping.data && { shortages: shopping.data.filter(item => item.status !== SHOPPING_ITEM_STATUS.PURCHASED) } },
+    summary,
+    fridge,
+    meals: { ...shared, data: summary.data && { meals: summary.data.meals ?? [] } },
+    inventory: { ...shared, data: summary.data && { expiringLots: summary.data.expiringLots ?? [] } },
+    shopping: { ...shared, data: summary.data && { shortages: summary.data.shortages ?? [] } },
+    workout: { ...shared, data: summary.data?.workout ?? null },
   }
 }
 
@@ -30,25 +37,15 @@ export function useRecordIntake() {
   return useSessionMutation({
     mutationFn: dashboardApi.recordIntake,
     retry: false,
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }), queryClient.invalidateQueries({ queryKey: queryKeys.intake.all })]),
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.intake.all }),
+    ]),
   })
 }
 
 export function useProfileSummary() {
   return useQuery({ queryKey: queryKeys.dashboard.profile, queryFn: dashboardApi.getProfile })
-}
-
-export function useTodayWorkout(date) {
-  return useQuery({ queryKey: queryKeys.dashboard.workout(date), queryFn: () => dashboardApi.getTodayWorkout(date) })
-}
-
-export function useSetWorkoutCompleted() {
-  const queryClient = useQueryClient()
-  return useSessionMutation({
-    mutationFn: dashboardApi.setWorkoutCompleted,
-    retry: false,
-    onSuccess: (_, { date }) => queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.workout(date) }),
-  })
 }
 
 export function useWeightSummary() {
