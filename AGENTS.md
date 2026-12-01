@@ -10,7 +10,7 @@
 |---|---|
 | 저장소 | axioe/MEALFIT_DL_LLM |
 | 작성 | PL 김영현 |
-| 기준일 | 2026-11-27 (문서 전달 파일 이름·버전 규칙 9장 추가) |
+| 기준일 | 2026-12-01 (운영 3차 배포 후 재정비: AI 서비스 실제 구성 · 마이그레이션 V18 · 배포 전 스냅샷 · 블랙박스 테스트) |
 
 ## 0. 가장 먼저 지킬 것 (요약)
 
@@ -20,27 +20,29 @@
 - 구조(MVC)를 지킨다. 새 코드는 아래 3장에 정해진 폴더에만 넣는다. 애매하면 만들기 전에 사용자에게 묻는다.
 - 다 했다고 말하기 전에 검증한다. 6장의 명령을 실행하고, 실패하면 숨기지 말고 그대로 보고한다.
 - 요청받은 범위만 바꾼다. 다른 팀원 담당 영역, 이미 머지된 마이그레이션, 관련 없는 파일은 고치지 않는다. 고치고 싶으면 먼저 묻는다.
-- 12/4(금) 중간발표까지 개발을 완료한다. 기능 개발·화면 연결·단위/통합 테스트가 그 전에 끝나야 한다. 세부 마감은 1장 작업 일정을 따르고, 늦어질 것 같으면 바로 알린다.
+- 지금은 테스트 단계(12/2–12/3)다. 새 기능보다 테스트와 결함 수정을 먼저 한다. 12/4(금) 중간발표 이후에는 승인된 결함 보완만 한다. 세부 마감은 1장 작업 일정을 따르고, 늦어질 것 같으면 바로 알린다.
 - 문서(보고서·PPT·결과서 등)를 전달할 때는 `이름_Mealfit_파일제목_날짜_v번호.확장자`로 이름을 붙이고, 원본은 v1, 고칠 때마다 v2, v3로 올린다. 자세한 규칙은 9장을 따른다.
 
 ## 1. 프로젝트 개요
 
 - MealFit(밀핏): 냉장고 재고를 기반으로 AI가 식단을 추천하고, 장보기 → 조리 → 섭취 기록까지 이어 주는 식단 관리 웹 서비스.
 - 현재 단계 (2026-11~): 1차 프로젝트(발표 2026-10-23)를 마치고, 이 저장소(axioe/MEALFIT_DL_LLM)에서 DL(딥러닝)·LLM 심화 작업을 한다. 1차 저장소 axioe/MealFit은 건드리지 않는다.
-- 배포: 운영 중 (2026-11-20 재개). main push 시 backend·frontend·ai-service·integration 검사가 통과하면 deploy (EC2)가 실행된다(저장소 변수 DEPLOY_ENABLED=true). 작업 브랜치와 develop에서는 deploy가 "건너뜀"인 것이 정상이다. 배포가 실패해도 이전 버전으로 자동 복구되지 않는다.
+- 배포: 운영 중 (2026-11-20 재개, https://mealfitdl.duckdns.org). main push 시 backend·frontend·ai-service·integration 검사가 통과하면 deploy (EC2)가 실행된다(저장소 변수 DEPLOY_ENABLED=true). 작업 브랜치와 develop에서는 deploy가 "건너뜀"인 것이 정상이다. 배포가 실패해도 이전 버전으로 자동 복구되지 않는다.
+- 운영 반영(develop → main 머지)은 PL만 한다. PL은 머지 전에 운영 RDS 수동 스냅샷(`mealfit-before-release-YYYYMMDD`)을 만들고 최근 3개만 남긴다. 최근 배포: 2026-12-01 (main c5d4e08, DB V18).
+- 운영 AI 서비스: Flask 내장 서버(`python app.py`, 프로세스 1개)로 앱 EC2(CPU) 안의 컨테이너에서 돈다. 운영에서는 LLM을 켜지 않는다(`LLM_BASE_URL` 비움 → AI 503 → Spring이 검수 레시피로 대체). 운영 이미지에는 Flask(requirements.txt)만 있어 자세 판별·이미지 인식·OCR은 운영에서 동작하지 않는다(2026-12-01 기준). 설계 기준: TRD v0.28 · SDD v0.3.16.
 
 | 영역 | 기술 |
 |---|---|
 | backend | Spring Boot 3.5 · Java 21 · JPA · Flyway · PostgreSQL 16 + pgvector (테스트는 H2 PostgreSQL 모드, CI는 실제 PostgreSQL, 운영은 Amazon RDS for PostgreSQL·TLS 인증서 검증) · JWT · 소셜 로그인(OAuth2: Google·Naver·Kakao) |
 | frontend | React + JavaScript(TypeScript 금지) · Vite · TanStack Query · Zustand · Tailwind |
-| ai-service | Python 3.12 · Flask · 자체 LLM(Ollama, gemma4:e2b — D14) |
+| ai-service | Python 3.12 · Flask 3.1(Blueprint, 자체 입력 검증 — Pydantic 없음) · 자체 LLM(Ollama, gemma4:e2b — D14, vLLM 안 씀) · 자세 판별 ONNX Runtime · OCR PaddleOCR |
 | CI | GitHub Actions (.github/workflows/ci.yml) |
 
 작업 일정 (중간발표 12/4 기준)
 
 | 기한 (2026년) | 완료해야 하는 것 |
 |---|---|
-| 11/27(금) | 핵심 기능 구현 |
+| 11/27(금) | 핵심 기능 구현 (완료) |
 | 12/2(수) | 화면·API·AI 연결과 기능 통합 |
 | 12/3(목) | 단위·통합 테스트와 오류 수정, 12:00까지 중간보고서 초안 제출 |
 | 12/4(금) | 중간발표(중간보고). 이 날까지 개발 완료 |
@@ -93,7 +95,7 @@ backend (backend/src/main/java/com/mealfit/)
 | domain/{도메인}/client/ config/ exception/ | 외부 호출·설정·도메인 예외 (필요할 때만) |
 | global/ | security(JWT), exception, config, common, web — 여러 도메인 공용 |
 
-- 도메인: auth, user, inventory, mealplan, recipe, shopping, cooking, intake, workout, ai. 클래스를 도메인 폴더 바로 아래에 두지 않는다.
+- 도메인: auth, user, inventory, mealplan, recipe, shopping, cooking, intake, workout, allergen, search, ai. 클래스를 도메인 폴더 바로 아래에 두지 않는다.
 - 현재 사용자는 컨트롤러 파라미터 @CurrentUserId Long userId로만 받는다. 요청 본문·헤더의 userId는 믿지 않는다.
 - 소셜 전용 회원은 password_hash가 NULL이다. 비밀번호를 비교하기 전에 user.hasPassword()를 확인한다. 같은 이메일의 일반 회원과 자동으로 합치지 않는다(연동은 로그인 후 마이페이지에서).
 - 서버 세션은 OAuth2 로그인 과정에서만 잠깐 쓴다. API 인증은 JWT로 하고, 새 기능에서 세션에 값을 저장하지 않는다.
@@ -143,11 +145,12 @@ DL·LLM 심화 작업용 위치 (새 규칙)
 | docs/ | 모델 카드, 데이터 설명, 실험 결과 요약 |
 
 - 위 표에 없는 최상위 폴더(새 서비스, 새 언어 등)를 만들어야 하면 먼저 사용자(PL)에게 확인한다.
-- 새 Python 패키지는 requirements.txt에 버전을 고정해서 추가한다(torch==x.y.z). 서비스 추론용 DL 패키지는 ai-service/requirements-vision.txt, 운영 이미지에 넣는 자세 판별용(onnxruntime)은 ai-service/requirements-pose.txt, 데이터 전처리는 ai-service/ml/requirements.txt, 학습은 ai-service/ml/requirements-train.txt에 나눠 둔다(전처리와 학습 파일은 같은 환경에 함께 설치하지 않는다).
+- 새 Python 패키지는 requirements.txt에 버전을 고정해서 추가한다(torch==x.y.z). 서비스 추론용 DL 패키지는 ai-service/requirements-vision.txt, 자세 판별용(onnxruntime)은 ai-service/requirements-pose.txt, 영수증 OCR은 ai-service/requirements-ocr.txt(운영 Dockerfile은 아직 requirements.txt만 설치하므로, 운영에 넣을지는 PL이 정한다), 데이터 전처리는 ai-service/ml/requirements.txt, 학습은 ai-service/ml/requirements-train.txt에 나눠 둔다(전처리와 학습 파일은 같은 환경에 함께 설치하지 않는다).
 
 ## 4. DL · LLM 작업 규칙
 
-- 외부 AI API 호출을 추가하지 않는다. 자체 서빙 모델만 쓴다 (LLM: Ollama gemma4:e2b(D14), 임베딩 bge-m3, OCR PaddleOCR). LLM 호출은 `clients/ollama_client.py` 하나로 한다.
+- 외부 AI API 호출을 추가하지 않는다. 자체 서빙 모델만 쓴다 (LLM: Ollama gemma4:e2b(D14), 임베딩 bge-m3(레시피 검색 LLM-02, 예정), OCR PaddleOCR). LLM 호출은 `clients/ollama_client.py` 하나로 한다. 자체 LLM은 레시피 생성 전용이다(운동은 규칙 기반).
+- 알레르기·제외 재료가 있는 사용자는 gemma4:e2b 응답이 금지 재료 검사에서 자주 거부된다(OBS-02, 2026-12-01 관찰). 검사를 완화해서 통과시키지 않는다. 개선은 프롬프트·모델 비교(D-03)로 하고 PL과 상의한다.
 - 데이터·모델 파일은 git에 올리지 않는다. 데이터셋, 체크포인트(*.pt, *.pth, *.ckpt, *.h5, *.onnx, *.safetensors), 실험 로그(wandb/, mlruns/, runs/)는 .gitignore에 들어 있다. 공유가 필요하면 저장 위치(드라이브 링크 등)를 docs/에 적는다.
 - 재현 가능하게. 시드 고정, 하이퍼파라미터는 코드나 설정 파일에 남기고, 결과(지표·데이터 버전)를 docs/에 기록한다.
 - LLM 출력은 항상 "초안"이다. Spring이 출처·필수 필드·수량·알레르기·제외 재료를 다시 검증하는 기존 흐름을 유지한다. LLM 결과를 검증 없이 DB에 저장하거나 사용자에게 바로 보여 주지 않는다.
@@ -158,19 +161,19 @@ DL·LLM 심화 작업용 위치 (새 규칙)
 - 영수증의 상호·주소·전화번호·카드·결제·승인번호와 인식한 글자 원문 전체는 저장하거나 로그에 남기지 않는다.
 - 테스트에서 실제 API를 부르지 않는다. LLM·외부 모델 호출은 mock한다 (비용·속도·키 노출 방지). CI에는 API 키가 없다.
 - 프롬프트는 services/에 코드로 둔다. 프롬프트를 바꾸면 응답 검증 테스트도 같이 고친다.
-- 타임아웃을 지킨다. 현재: Spring → Flask 연결 3초·읽기 20초, Flask → 자체 LLM 호출 18초(`LLM_TIMEOUT_SECONDS`, Spring은 `AI_READ_TIMEOUT`), 프론트 30초. 무거운 모델을 넣어 이 시간을 넘길 것 같으면 먼저 상의한다.
+- 타임아웃을 지킨다. 현재: Spring → Flask 연결 3초·읽기 20초, Flask → 자체 LLM 호출 18초(`LLM_TIMEOUT_SECONDS`, Spring은 `AI_READ_TIMEOUT`), 프론트 30초. CPU에서 LLM을 기다려야 하는 시연·시험은 두 값을 함께 늘리되 LLM 쪽을 더 짧게 둔다(세 끼 추천 1회 약 2분). 무거운 모델을 넣어 이 시간을 넘길 것 같으면 먼저 상의한다.
 - 모델·API 비용이 드는 대량 호출(배치 생성, 평가 수백 건 이상)은 실행 전에 사용자에게 확인한다.
 
 ## 5. DB 스키마 (Flyway)
 
 - 스키마는 backend/src/main/resources/db/migration/postgresql/의 SQL로만 바꾼다 (ddl-auto: validate). db/migration/ 바로 아래 V1–V7은 MariaDB 시절 이력이라 실행하지 않고 수정하지도 않는다.
-- pgvector처럼 H2가 모르는 타입을 쓰는 마이그레이션은 db/vendor/postgresql/에 둔다. 번호는 두 폴더를 합쳐 이어서 매긴다 (2026-11-24 develop 기준 마지막: V12 소셜 계정. 새로 만들 때는 최신 develop에서 다시 확인한다).
+- pgvector처럼 H2가 모르는 타입을 쓰는 마이그레이션은 db/vendor/postgresql/에 둔다. 번호는 두 폴더를 합쳐 이어서 매긴다 (2026-12-01 develop·main 기준 마지막: V18 검수 레시피 양념 수정. V13 알레르기 사전 · V14 운동 기록 · V15 검수 레시피 · V16 검수 레시피 대체 사용 · V17 영수증 일괄 등록 요청 · V18. 새로 만들 때는 최신 develop에서 다시 확인한다).
 - recipe_embeddings(V8)는 레시피 검색 전용이다: bge-m3, vector(1024), HNSW 코사인. CREATE EXTENSION vector는 RDS 관리 계정으로만 실행한다. 벡터 테스트는 H2가 아닌 PostgreSQL(pgvector/pgvector:pg16)에서 하고, 임베딩 모델을 바꾸면 model_version 기준으로 전체를 다시 임베딩한다.
-- 이미 머지된 V*.sql은 절대 수정하지 않는다. 변경은 다음 번호의 새 파일 (V13__설명.sql …).
+- 이미 머지된 V*.sql은 절대 수정하지 않는다. 변경은 다음 번호의 새 파일 (V19__설명.sql …).
 - main에 머지되면 새 마이그레이션이 운영 RDS에 바로 적용된다. 로컬·CI에서 먼저 확인한다.
 - 번호가 겹치지 않게, 새 마이그레이션을 만들기 전에 사용자에게 번호를 확인받는다.
 - 수량은 NUMERIC(12,3) + BigDecimal, 시각은 TIMESTAMP(6) + LocalDateTime, enum은 VARCHAR(20) + @Enumerated(EnumType.STRING). 시간대는 Asia/Seoul로 고정돼 있으므로 TIMESTAMPTZ로 바꾸려면 먼저 PL과 상의한다.
-- PostgreSQL IDENTITY는 ID를 직접 넣어도 다음 값이 오르지 않는다. 테스트나 이관에서 ID를 직접 넣으면 시퀀스를 따로 맞춘다. 실제 PostgreSQL이 필요한 테스트는 PG_TEST_URL이 있을 때만 돌게 하고(CI가 넣어 준다), 로컬 확인은 docker compose up -d(pgvector/pgvector:pg16)로 한다.
+- PostgreSQL IDENTITY는 ID를 직접 넣어도 다음 값이 오르지 않는다. 테스트나 이관에서 ID를 직접 넣으면 시퀀스를 따로 맞춘다. 실제 PostgreSQL이 필요한 테스트는 PG_TEST_URL이 있을 때만 돌게 하고(CI가 넣어 준다), 로컬 확인은 docker compose up -d(pgvector/pgvector:pg16)로 한다. Docker를 쓸 수 없는 PC(BIOS 가상화 꺼짐 등)는 CI backend 작업의 실제 PostgreSQL 검사로 확인한다.
 
 ## 6. 검증 (PR 전에 반드시)
 
@@ -191,6 +194,8 @@ cd ai-service && python -m pip install -r requirements-test.txt && python -m uni
 - ai-service 로직을 바꾸면 ai-service/tests/에 테스트를 추가한다.
 - 백엔드 서비스 로직을 바꾸면 backend/src/test/에 테스트를 추가한다.
 - 실패한 검사를 끄거나(@Disabled, skip), 검사 기준을 낮춰서 통과시키지 않는다.
+
+블랙박스(화면·API) 테스트는 e2e/README.md를 따른다(Playwright, 로컬 백엔드 + H2, 운영 미연결). 기본 실행은 LLM이 꺼져 있고, LLM이 필요한 케이스(BB-RA-03)는 `E2E_LLM=1`로 돌린다. `test` 프로필은 백엔드의 AI 호출(`FlaskMealPlanAiClient`, `@Profile("!test")`)이 꺼져 있으니 LLM 확인에는 다른 프로필을 쓴다.
 
 로컬 실행 방법(DB, .env, 포트)은 README의 "로컬 실행"을 따른다.
 
