@@ -279,6 +279,35 @@ class WorkoutEngineTest {
     }
 
     @Test
+    void 고강도_우선이면_회전값과_관계없이_허용개수_안에서_고강도를_먼저_고른다() {
+        List<ExerciseDef> catalog = catalog();
+        Map<String, ExerciseDef> map = byCode(catalog);
+        WorkoutConditions c = conditions(Goal.STRENGTH, Level.ADVANCED, 4, 30,
+            EnumSet.of(Equipment.BODYWEIGHT, Equipment.BARBELL), EnumSet.noneOf(BodyArea.class));
+        for (int rotation = 0; rotation < 30; rotation++) {
+            SessionPlan preferred = composer.compose(c, catalog, MONDAY, SessionFocus.LOWER, 3, 2, rotation, true);
+            long high = preferred.itemsOf(Phase.MAIN).stream().filter(i -> map.get(i.code()).isHigh()).count();
+            assertThat(high).as("rotation=%d", rotation).isBetween(1L, 2L);
+
+            // 우선하지 않으면 기존 동작과 같다 (루틴 생성은 바뀌지 않음)
+            assertThat(composer.compose(c, catalog, MONDAY, SessionFocus.LOWER, 3, 2, rotation, false))
+                .isEqualTo(composer.compose(c, catalog, MONDAY, SessionFocus.LOWER, 3, 2, rotation));
+        }
+    }
+
+    @Test
+    void 고강도가_허용되지_않으면_고강도_우선이어도_고강도를_고르지_않는다() {
+        List<ExerciseDef> catalog = catalog();
+        Map<String, ExerciseDef> map = byCode(catalog);
+        WorkoutConditions c = conditions(Goal.STRENGTH, Level.ADVANCED, 4, 30,
+            EnumSet.of(Equipment.BODYWEIGHT, Equipment.BARBELL), EnumSet.noneOf(BodyArea.class));
+        for (int rotation = 0; rotation < 30; rotation++) {
+            SessionPlan plan = composer.compose(c, catalog, MONDAY, SessionFocus.LOWER, 3, 0, rotation, true);
+            assertThat(plan.itemsOf(Phase.MAIN)).noneMatch(i -> map.get(i.code()).isHigh());
+        }
+    }
+
+    @Test
     void 본운동_후보가_없으면_생성기는_빈_본운동을_내고_검증에서_걸린다() {
         List<ExerciseDef> onlyJumpAndBarbell = catalog().stream()
             .filter(def -> def.phase() != Phase.MAIN || Set.of("JUMP_SQUAT", "BB_SQUAT").contains(def.code()))

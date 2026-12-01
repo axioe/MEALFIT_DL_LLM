@@ -2,7 +2,9 @@ import React, { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, Mail, Zap } from 'lucide-react'
 import { BrandLogo } from '@/components/common/BrandLogo'
+import { SocialAuthOptions } from '@/components/common/SocialAuthOptions'
 import { useResendEmailVerification, useSignup } from '@/hooks/useAuth'
+import { useLoginNavigation } from '@/hooks/useLoginNavigation'
 import { getErrorMessage } from '@/api/client'
 import { buildSignupBody, validateSignupForm } from '@/models/authForm'
 
@@ -19,6 +21,7 @@ export function SignupPage() {
   const [resendNotice, setResendNotice] = useState('')
   const submitLock = useRef(false)
   const signup = useSignup()
+  const { startSocialLogin } = useLoginNavigation()
   const resend = useResendEmailVerification()
   const isSubmitting = signup.isPending
   const error = formError || (
@@ -70,7 +73,7 @@ export function SignupPage() {
 
   if (signedUpEmail) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-emerald-50/50 via-gray-50 to-white flex items-center justify-center p-4">
+      <div className="min-h-dvh bg-gradient-to-b from-emerald-50/50 via-gray-50 to-white flex items-center justify-center p-4">
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-xl max-w-lg w-full text-center">
           <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto mb-3">
             <CheckCircle2 aria-hidden="true" className="w-6 h-6" />
@@ -79,7 +82,7 @@ export function SignupPage() {
             인증 메일을 발송했습니다
           </h1>
           <p className="text-xs text-gray-600 mt-2 leading-relaxed">
-            <strong className="text-gray-900">{signedUpEmail}</strong> 로 인증 링크를 보냈습니다.
+            <strong className="wrap-anywhere text-gray-900">{signedUpEmail}</strong> 로 인증 링크를 보냈습니다.
             <br />
             메일의 인증 링크를 클릭한 뒤 로그인해 주세요.
           </p>
@@ -114,7 +117,7 @@ export function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-emerald-50/50 via-gray-50 to-white flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-gradient-to-b from-emerald-50/50 via-gray-50 to-white flex items-center justify-center p-4">
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200 shadow-xl max-w-lg w-full">
         <div className="text-center mb-6">
           <BrandLogo className="w-12 h-12 mx-auto mb-2" />
@@ -122,9 +125,11 @@ export function SignupPage() {
             MealFit 회원가입
           </h1>
           <p className="text-xs text-gray-500 mt-1">
-            계정 정보를 입력하고 밀핏을 시작하세요.
+            소셜 계정이나 이메일로 밀핏을 시작하세요.
           </p>
         </div>
+
+        <SocialAuthOptions onContinue={startSocialLogin} emailLabel="또는 이메일로 가입하기" disabled={isSubmitting} />
 
         {error && (
           <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">

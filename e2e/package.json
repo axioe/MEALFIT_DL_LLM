@@ -1,0 +1,15 @@
+{
+  "name": "mealfit-e2e",
+  "private": true,
+  "type": "module",
+  "description": "MealFit 블랙박스 테스트 (Playwright) — 화면은 브라우저 자동화, 경계값·권한은 API 호출로 확인",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:ui": "playwright test --project=ui",
+    "report": "playwright show-report results/html"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2"
+  }
+}

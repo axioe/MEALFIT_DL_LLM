@@ -42,12 +42,22 @@ public class SessionComposer {
 
     public SessionPlan compose(WorkoutConditions conditions, List<ExerciseDef> catalog, LocalDate date,
                                SessionFocus focus, int intensityCap, int highAllowed, int rotation) {
+        return compose(conditions, catalog, date, focus, intensityCap, highAllowed, rotation, false);
+    }
+
+    /**
+     * preferHigh: 고강도(HIGH)가 허용될 때 칸마다 고강도 운동을 먼저 고른다 (문장 조정 "강하게", 허용 개수 이하).
+     * 고강도 후보가 없는 칸은 평소처럼 고른다.
+     */
+    public SessionPlan compose(WorkoutConditions conditions, List<ExerciseDef> catalog, LocalDate date,
+                               SessionFocus focus, int intensityCap, int highAllowed, int rotation,
+                               boolean preferHigh) {
         int minutes = conditions.sessionMinutes();
         int[] budget = phaseBudgetSeconds(minutes);
         List<PlannedItem> items = new ArrayList<>();
 
         items.addAll(fillSimple(conditions, catalog, Phase.WARM_UP, intensityCap, budget[0], rotation));
-        items.addAll(fillMain(conditions, catalog, focus, intensityCap, highAllowed, budget[1], rotation));
+        items.addAll(fillMain(conditions, catalog, focus, intensityCap, highAllowed, budget[1], rotation, preferHigh));
         items.addAll(fillSimple(conditions, catalog, Phase.COOL_DOWN, intensityCap, budget[2], rotation));
 
         String title = focus.label() + " " + minutes + "분";
@@ -93,7 +103,8 @@ public class SessionComposer {
     }
 
     private List<PlannedItem> fillMain(WorkoutConditions conditions, List<ExerciseDef> catalog, SessionFocus focus,
-                                       int intensityCap, int highAllowed, int budget, int rotation) {
+                                       int intensityCap, int highAllowed, int budget, int rotation,
+                                       boolean preferHigh) {
         List<PlannedItem> items = new ArrayList<>();
         Set<String> used = new HashSet<>();
         int usedSeconds = 0;
@@ -101,8 +112,8 @@ public class SessionComposer {
 
         for (int slot = 0; slot < MAX_MAIN_SLOTS; slot++) {
             boolean highOk = highCount < highAllowed;
-            ExerciseDef def = pick(conditions, catalog, focus.slot(slot), intensityCap, highOk, used,
-                rotation + slot);
+            ExerciseDef def = pick(conditions, catalog, focus.slot(slot), intensityCap, highOk, preferHigh && highOk,
+                used, rotation + slot);
             if (def == null) {
                 continue;
             }
@@ -131,7 +142,7 @@ public class SessionComposer {
     }
 
     private ExerciseDef pick(WorkoutConditions conditions, List<ExerciseDef> catalog, FocusArea area,
-                             int intensityCap, boolean highOk, Set<String> used, int rotation) {
+                             int intensityCap, boolean highOk, boolean preferHigh, Set<String> used, int rotation) {
         List<FocusArea> areas = new ArrayList<>();
         areas.add(area);
         areas.addAll(FALLBACK.getOrDefault(area, List.of()));
@@ -146,6 +157,12 @@ public class SessionComposer {
                     .thenComparing(ExerciseDef::intensity, Comparator.reverseOrder())
                     .thenComparing(ExerciseDef::code))
                 .toList();
+            if (preferHigh) {
+                List<ExerciseDef> high = candidates.stream().filter(ExerciseDef::isHigh).toList();
+                if (!high.isEmpty()) {
+                    return high.get(Math.floorMod(rotation, high.size()));
+                }
+            }
             if (!candidates.isEmpty()) {
                 return candidates.get(Math.floorMod(rotation, candidates.size()));
             }
