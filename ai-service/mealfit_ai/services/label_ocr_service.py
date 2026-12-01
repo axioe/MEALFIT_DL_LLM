@@ -35,8 +35,8 @@ class LabelOcrService:
     def _read_responses(process, responses):
         try:
             while True:
-                line = process.stdout.readline(65537)
-                if not line or len(line) > 65536:
+                line = process.stdout.readline(262145)
+                if not line or len(line) > 262144:
                     responses.put(None)
                     return
                 responses.put(json.loads(line))
