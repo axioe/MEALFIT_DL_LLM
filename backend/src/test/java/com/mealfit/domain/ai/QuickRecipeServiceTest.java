@@ -54,7 +54,8 @@ class QuickRecipeServiceTest {
         when(inventory.findByUserIdAndStatusOrderByExpiryDateAsc(7L, LotStatus.ACTIVE)).thenReturn(List.of(lot()));
     }
     private QuickRecipeService service(RestClient client) {
-        return new QuickRecipeService(client, inventory, profiles, Validation.buildDefaultValidatorFactory().getValidator());
+        return new QuickRecipeService(client, inventory, profiles, Validation.buildDefaultValidatorFactory().getValidator(),
+                mock(com.mealfit.domain.ai.service.AiUsageService.class));
     }
     private InventoryLot lot() {
         var lot = InventoryLot.builder().userId(7L).ingredientName("달걀").quantity(new BigDecimal("4"))

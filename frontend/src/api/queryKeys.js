@@ -12,12 +12,14 @@ export const queryKeys = {
     // 회원 간 인증 조회 캐시를 분리합니다.
     me: (userId) => ['auth', 'me', userId ?? null],
   },
+  weights: { byUser: (userId) => ['weights', userId] },
   dashboard: {
+    calendar: (userId, from, to) => ['dashboard', 'calendar', userId, from, to],
     all: ['dashboard'],
     byDate: (date) => ['dashboard', date],
     profile: ['dashboard', 'profile'],
     workout: (date) => ['dashboard', 'workout', date],
-    weight: ['dashboard', 'weight'],
+
     coaching: ['dashboard', 'coaching'],
   },
   inventory: {

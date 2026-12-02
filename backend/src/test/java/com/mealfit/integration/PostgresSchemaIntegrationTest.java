@@ -42,6 +42,21 @@ class PostgresSchemaIntegrationTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void 호출_기록과_체중을_저장하고_회원_삭제시_함께_삭제한다() {
+        long id = 990321L;
+        var user = com.mealfit.support.TestUserFixture.create(jdbc, id);
+        jdbc.update("insert into ai_inference_logs(id,user_id,usage_date,operation,outcome,started_at) " +
+                        "values(?,?,current_date,'QUICK_RECIPE','STARTED',current_timestamp)", java.util.UUID.randomUUID(), id);
+        jdbc.update("insert into weight_records(user_id,measured_on,weight_kg) values(?,current_date,?)", id, new BigDecimal("64.7"));
+        assertThat(jdbc.queryForObject("select weight_kg from weight_records where user_id = ?", BigDecimal.class, id))
+                .isEqualByComparingTo("64.7");
+        user.close();
+        assertThat(jdbc.queryForObject("select count(*) from ai_inference_logs where user_id = ?", Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from weight_records where user_id = ?", Integer.class, id)).isZero();
+    }
+
+    @Test
     void 로컬_대체_레시피_시드가_들어가_있다() {
         // V2 기본 레시피 9개 + V15 검수 레시피 2,481개(V16에서 로컬 대체로 사용)
         Integer seeded = jdbc.queryForObject(

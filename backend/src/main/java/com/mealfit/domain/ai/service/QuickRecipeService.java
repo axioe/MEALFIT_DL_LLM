@@ -35,20 +35,22 @@ public class QuickRecipeService {
     private final InventoryLotRepository inventory;
     private final ObjectProvider<UserDietProfileProvider> profiles;
     private final Validator validator;
+    private final AiUsageService usage;
     private final ReferenceRecipeRetriever references;
 
     @Autowired
     public QuickRecipeService(@Qualifier("aiRestClient") RestClient ai, InventoryLotRepository inventory,
-                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator,
+                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage,
                               ReferenceRecipeRetriever references) {
         this.ai = ai; this.inventory = inventory; this.profiles = profiles; this.validator = validator;
+        this.usage = usage;
         this.references = references;
     }
 
     /** 참고 레시피(RAG) 없이 쓰는 생성자 (단위 테스트용) */
     public QuickRecipeService(RestClient ai, InventoryLotRepository inventory,
-                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator) {
-        this(ai, inventory, profiles, validator, null);
+                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage) {
+        this(ai, inventory, profiles, validator, usage, null);
     }
 
     public QuickRecipeModels.Response recommend(Long userId, QuickRecipeModels.Request request) {
@@ -80,6 +82,19 @@ public class QuickRecipeService {
                 lot.getIngredientName().strip(), lot.getQuantity(), lot.getUnit(), lot.getExpiryDate())).toList(), names,
                 request.maxCookingMinutes(), request.recommendationCount(), profile.goal(), profile.allergies(), profile.excludedIngredients(),
                 referenceRecipes);
+        var ticket = usage.reserve(userId, "QUICK_RECIPE");
+        boolean accepted = false;
+        try {
+            var result = fetchValidated(body, request, profile, names);
+            accepted = true;
+            return result;
+        } finally {
+            usage.finish(ticket, accepted);
+        }
+    }
+
+    private QuickRecipeModels.Response fetchValidated(QuickRecipeModels.AiRequest body, QuickRecipeModels.Request request,
+                                                       UserDietProfile profile, List<String> names) {
         QuickRecipeModels.Response result;
         try {
             result = ai.post().uri("/ai/quick-recipes").body(body).retrieve().body(QuickRecipeModels.Response.class);

@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum ErrorCode {
 
+    AI_DAILY_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "AI_QUOTA_001", "오늘의 AI 생성 한도에 도달했습니다. 내일 다시 이용해 주세요."),
+
     // 공통
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "COMMON_400", "입력값이 올바르지 않습니다."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "COMMON_401", "로그인이 필요합니다."),

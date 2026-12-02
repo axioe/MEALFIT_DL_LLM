@@ -48,9 +48,6 @@ export function useProfileSummary() {
   return useQuery({ queryKey: queryKeys.dashboard.profile, queryFn: dashboardApi.getProfile })
 }
 
-export function useWeightSummary() {
-  return useQuery({ queryKey: queryKeys.dashboard.weight, queryFn: dashboardApi.getWeightSummary })
-}
 
 export function useCoaching() {
   return useQuery({ queryKey: queryKeys.dashboard.coaching, queryFn: dashboardApi.getCoaching })
