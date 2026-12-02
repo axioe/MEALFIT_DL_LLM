@@ -14,6 +14,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask
+from mealfit_ai.controllers.expiry_controller import expiry_bp
+from mealfit_ai.services.storage_rule_service import StorageRuleService
 
 from mealfit_ai.clients.ollama_client import generate
 from mealfit_ai.controllers.error_handlers import register_error_handlers
@@ -54,7 +56,10 @@ def create_app(config=None):
     # 자세 판별 모델 폴더(manifest.json). 비어 있으면 판정 요청에 503 POSE_003
     app.config.update(POSE_MODEL_DIR=os.getenv('POSE_MODEL_DIR', ''),
                       POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
+    app.config.update(EXPIRY_RULES_ENABLED=os.getenv('EXPIRY_RULES_ENABLED', 'true').lower() == 'true')
     app.config.update(config or {})
+    app.extensions['expiry_predictor'] = StorageRuleService(app.config)
+    app.register_blueprint(expiry_bp)
     app.extensions['vision_lock'] = threading.Lock()
     app.extensions['pose_lock'] = threading.Lock()
     if 'OCR_PREDICTOR' not in app.config:

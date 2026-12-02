@@ -2,7 +2,7 @@ import { readInventoryMemo, inventoryProductLabel } from '@/models/inventoryMemo
 import { ExpirationBadge } from '@/components/common/StatusBadge'
 import { LOT_STATUS } from '@/lib/enums'
 import { formatQuantity } from '@/lib/format'
-import { LOT_STATUS_LABEL, STORAGE_LABEL } from '@/lib/labels'
+import { EXPIRATION_LABEL, LOT_STATUS_LABEL, STORAGE_LABEL } from '@/lib/labels'
 
 /** 재고 묶음 하나: 수량·보관 위치·상태·기한과 수정·폐기·이력 버튼 */
 export function LotCard({ lot, inactive = false, onEdit, onDispose, onHistory }) {
@@ -21,6 +21,10 @@ export function LotCard({ lot, inactive = false, onEdit, onDispose, onHistory })
         </span>
       </div>
       {productInfo && <p className="mt-2 break-words text-sm font-semibold">{inventoryProductLabel(lot)}</p>}
+      {lot.predictedExpiryDate && <p className="mt-2 text-sm">보관 권장 날짜 {lot.predictedExpiryDate}
+        <span className="ml-2">{EXPIRATION_LABEL[lot.predictedExpirationStatus]}</span>
+        {lot.expiryReviewRequired && <strong className="block text-amber-800">조건 변경 전 권장 날짜 — 재확인 필요</strong>}
+      </p>}
       <dl className="mt-3 grid gap-2 text-xs text-gray-500 sm:grid-cols-2">
         <div className="flex flex-wrap items-center gap-2">
           <dt>소비기한</dt>

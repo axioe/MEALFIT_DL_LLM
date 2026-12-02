@@ -177,6 +177,12 @@ public enum ErrorCode {
     WORKOUT_POSE_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "WORKOUT_POSE_004", "자세 판별 응답 시간이 초과되었습니다. 다시 시도해 주세요."),
     WORKOUT_POSE_BAD_RESPONSE(HttpStatus.BAD_GATEWAY, "WORKOUT_POSE_005", "자세 판별 결과를 확인하지 못했습니다. 다시 시도해 주세요."),
 
+    EXPIRY_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "EXPIRY_001", "실제 입고일·개봉 상태·표준 재료를 확인해 주세요."),
+    EXPIRY_CONFLICT(HttpStatus.CONFLICT, "EXPIRY_002", "기한 또는 보관 조건이 변경되었습니다. 다시 확인해 주세요."),
+    EXPIRY_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "EXPIRY_003", "보관 권장 기간 조회가 준비되지 않았습니다. 직접 입력해 주세요."),
+    EXPIRY_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "EXPIRY_004", "보관 권장 기간 조회 시간이 초과되었습니다. 직접 입력해 주세요."),
+    EXPIRY_BAD_RESPONSE(HttpStatus.BAD_GATEWAY, "EXPIRY_005", "보관 권장 기간 조회 결과를 확인하지 못했습니다."),
+
     // AI 서비스
     AI_SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI_001", "AI 서비스에 연결할 수 없습니다.");
 

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import com.mealfit.domain.inventory.entity.StockInSource;
 
 public record StockInRequest(
         @NotBlank(message = "식재료명을 입력해 주세요.")
@@ -21,6 +22,12 @@ public record StockInRequest(
         @NotNull(message = "보관 위치를 선택해 주세요.") StorageLocation storageLocation,
         @DecimalMin(value = "0", message = "최소 유지량은 음수일 수 없습니다.")
         @Digits(integer = 9, fraction = 3, message = "최소 유지량은 정수 9자리, 소수 3자리까지 입력해 주세요.") BigDecimal minStockQty,
-        @Size(max = 255, message = "메모는 255자 이내로 입력해 주세요.") String memo
+        @Size(max = 255, message = "메모는 255자 이내로 입력해 주세요.") String memo,
+        LocalDate stockedOn, Boolean isOpened, LocalDate openedDate, StockInSource stockInSource,
+        @Size(max=8192) String acceptedExpiryProposalToken
 ) {
+    // 기존 호출부의 생성자 계약을 유지함.
+    public StockInRequest(String ingredientName, BigDecimal quantity, String unit, LocalDate expiryDate, StorageLocation storageLocation, BigDecimal minStockQty, String memo) {
+        this(ingredientName, quantity, unit, expiryDate, storageLocation, minStockQty, memo, null, null, null, null, null);
+    }
 }
