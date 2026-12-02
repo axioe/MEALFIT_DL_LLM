@@ -90,6 +90,16 @@ D:\MealFit_ml_env\Scripts\python.exe app.py
 
 팀 PC에서는 승인한 모델의 실제 로컬 경로를 지정함. 기본값은 비활성화임. 끄거나 되돌릴 때는 `OCR_AUX_ENABLED=false`로 서버를 재시작함. 기존 v3 모델·API 경로·재고 저장 구조는 그대로 유지됨. 운영 활성화는 서버 여유 메모리·실측 지연 시간을 검토한 뒤 팀과 별도 결정함.
 
+### 전체 재인식 (시험 기능, 기본 꺼짐)
+
+실제 사진 영수증은 v3가 상품명 전체를 깨뜨려 읽어 품목이 하나도 나오지 않는 경우가 많음. 같은 영역을 v5 인식기로 읽으면 대부분 알아볼 수 있어, 켜면 v3 검출 영역 전체를 v5로 다시 읽고 다시 파싱함.
+
+- 대상: v3가 0.9 이상으로 읽은 숫자 전용 영역(가격·바코드·수량)을 뺀 모든 글자 영역. 한글 영역을 먼저 8개씩 읽음.
+- 시간: v3 제한(8초)은 그대로 두고, 그 뒤 최대 `OCR_AUX_FULL_BUDGET_SECONDS`(기본 4초, 0.5~6초)를 더 씀. 요청 전체는 최대 약 12초로 Spring 읽기 제한 20초 안에 들어옴. 시간이 모자라면 읽은 영역까지만 쓰고 "일부 글자만 다시 읽었습니다" 안내를 붙임.
+- 안전: v5 점수 0.5 미만은 쓰지 않음. 실패·시간 초과 시 기존 부분 재인식 경로로 돌아감. v5 글자로 품목이 하나도 나오지 않으면(v3에는 있는데) v3 결과를 유지함.
+- 켜기: `OCR_AUX_ENABLED=true`와 `OCR_AUX_FULL_ENABLED=true`를 함께 설정하고 Flask를 재시작함. 끄면 기존 동작과 같음.
+- 시간 제한을 늘리는 변경이라 운영·시연에서 켤지는 PL과 정함.
+
 - 모델: `korean_PP-OCRv5_mobile_rec`, Apache-2.0.
 - 공식 모델 카드: https://huggingface.co/PaddlePaddle/korean_PP-OCRv5_mobile_rec
 - 공식 다운로드: https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/korean_PP-OCRv5_mobile_rec_infer.tar
