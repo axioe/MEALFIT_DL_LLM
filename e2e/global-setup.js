@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const API = process.env.E2E_API_URL ?? 'http://localhost:18080'
-export const ROLES = ['alg', 'ui1', 'rc1', 'rc2', 'rc3', 'rc4', 'rc5', 'ra', 'srch', 'other']
+export const ROLES = ['alg', 'ui1', 'rc1', 'rc2', 'rc3', 'rc4', 'rc5', 'ra', 'srch', 'other', 'dashboard', 'weight', 'quick']
 const DOMAIN = 'e2e.mealfit.test'
 
 async function waitForApi() {

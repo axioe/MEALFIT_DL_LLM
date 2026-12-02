@@ -30,9 +30,11 @@ public class QuickRecipeService {
     private final InventoryLotRepository inventory;
     private final ObjectProvider<UserDietProfileProvider> profiles;
     private final Validator validator;
+    private final AiUsageService usage;
 
     public QuickRecipeService(@Qualifier("aiRestClient") RestClient ai, InventoryLotRepository inventory,
-                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator) {
+                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage) {
+        this.usage = usage;
         this.ai = ai; this.inventory = inventory; this.profiles = profiles; this.validator = validator;
     }
 
@@ -57,6 +59,19 @@ public class QuickRecipeService {
         var body = new QuickRecipeModels.AiRequest(lots.stream().map(lot -> new QuickRecipeModels.Stock(
                 lot.getIngredientName().strip(), lot.getQuantity(), lot.getUnit(), lot.getExpiryDate())).toList(), names,
                 request.maxCookingMinutes(), request.recommendationCount(), profile.goal(), profile.allergies(), profile.excludedIngredients());
+        var ticket = usage.reserve(userId, "QUICK_RECIPE");
+        boolean accepted = false;
+        try {
+            var result = fetchValidated(body, request, profile, names);
+            accepted = true;
+            return result;
+        } finally {
+            usage.finish(ticket, accepted);
+        }
+    }
+
+    private QuickRecipeModels.Response fetchValidated(QuickRecipeModels.AiRequest body, QuickRecipeModels.Request request,
+                                                       UserDietProfile profile, List<String> names) {
         QuickRecipeModels.Response result;
         try {
             result = ai.post().uri("/ai/quick-recipes").body(body).retrieve().body(QuickRecipeModels.Response.class);

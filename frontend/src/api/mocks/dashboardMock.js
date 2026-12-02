@@ -113,10 +113,6 @@ export const dashboardMock = {
     return { date, completed }
   },
 
-  async getWeightSummary() {
-    await wait()
-    return { currentKg: 74.5, targetKg: 68, measuredAt: null }
-  },
 
   async getCoaching() {
     await wait(100)
