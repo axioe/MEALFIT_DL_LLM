@@ -5,7 +5,8 @@ from unittest.mock import MagicMock, Mock, patch
 from PIL import Image
 from mealfit_ai import create_app
 from mealfit_ai.errors import ServiceError
-from mealfit_ai.services.ingredient_classifier import IngredientClassifier, read_image
+from mealfit_ai.services.ingredient_classifier import (EXPANDED_CLASSES, IngredientClassifier, class_names,
+                                                       read_image, top_candidates, tta_views)
 
 
 # 작은 정상 이미지를 메모리에서 생성함.
@@ -82,6 +83,52 @@ class VisionApiTest(unittest.TestCase):
         buffer=io.BytesIO()
         Image.new('L',(4001,4000)).save(buffer,format='PNG')
         with self.assertRaises(ServiceError): read_image(buffer.getvalue())
+
+
+class ClassifierHelperTest(unittest.TestCase):
+    # 서비스 51개 매핑을 인덱스 순서대로 복원함.
+    def test_base_mapping(self):
+        mapping={f'c{i:02d}':i for i in range(51)}
+        self.assertEqual(class_names(mapping),[f'c{i:02d}' for i in range(51)])
+
+    # 학습 확장본 56개 매핑은 신규 5종이 51~55번일 때만 허용함.
+    def test_expanded_mapping(self):
+        for extra in (5, len(EXPANDED_CLASSES)):
+            mapping={f'c{i:02d}':i for i in range(51)}
+            mapping.update({name:51+i for i,name in enumerate(EXPANDED_CLASSES[:extra])})
+            self.assertEqual(class_names(mapping)[51:],list(EXPANDED_CLASSES[:extra]))
+            mapping['apple'],mapping['pear']=52,51
+            with self.assertRaises(ValueError): class_names(mapping)
+        # 확장 순서를 건너뛴 클래스는 거부함.
+        mapping={f'c{i:02d}':i for i in range(51)}; mapping['blueberry']=51
+        with self.assertRaises(ValueError): class_names(mapping)
+
+    # 클래스 수·인덱스가 맞지 않는 매핑을 거부함.
+    def test_invalid_mapping(self):
+        for mapping in ({f'c{i}':i for i in range(50)},{f'c{i}':i+1 for i in range(51)},{f'c{i}':i for i in range(62)},[],None):
+            with self.assertRaises(ValueError): class_names(mapping)
+
+    # Top-3는 확률 내림차순이며 동률은 인덱스 순서로 정함.
+    def test_top_candidates(self):
+        result=top_candidates([.1,.5,.1,.3],['a','b','c','d'])
+        self.assertEqual([row['className'] for row in result],['b','d','a'])
+        self.assertAlmostEqual(result[0]['confidence'],.5)
+        with self.assertRaises(ValueError): top_candidates([.5,.5],['a','b','c'])
+
+    # TTA를 끄면 원본 한 장, 켜면 원본과 좌우 반전 이미지를 사용함.
+    def test_tta_views(self):
+        image=Image.new('RGB',(2,1)); image.putpixel((0,0),(255,0,0))
+        self.assertEqual(tta_views(image,False),[image])
+        views=tta_views(image,True)
+        self.assertEqual(len(views),2)
+        self.assertEqual(views[1].getpixel((1,0)),(255,0,0))
+        self.assertEqual(image.getpixel((0,0)),(255,0,0))
+
+    # TTA 설정은 명시적으로 켠 값만 인정함.
+    def test_tta_flag(self):
+        self.assertFalse(IngredientClassifier({}).tta)
+        self.assertTrue(IngredientClassifier({'VISION_TTA':'true'}).tta)
+        self.assertFalse(IngredientClassifier({'VISION_TTA':'no'}).tta)
 
 
 if __name__=='__main__':

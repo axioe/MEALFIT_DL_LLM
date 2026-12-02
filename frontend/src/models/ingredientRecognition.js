@@ -41,6 +41,32 @@ export function recognitionConfidence(value) {
   return new Intl.NumberFormat('ko-KR', { style: 'percent', maximumFractionDigits: 1 }).format(value)
 }
 
+// 61클래스 모델(ImageNet 특징 + 출력층 재학습, 2026-12-02) 기준. docs/ingredient-vision-improvement.md 6장.
+// 1순위 ≥ 0.6: 기존 valid 정확도 97.5%, 실제 매장 사진 93%. 0.3 미만은 실사진에서 대부분 틀려 LOW로 둠.
+// 모델을 바꾸면 임계값별 정확도를 다시 계산해 정함.
+export const RECOGNITION_HIGH_CONFIDENCE = 0.6
+export const RECOGNITION_HIGH_MARGIN = 0.2
+export const RECOGNITION_LOW_CONFIDENCE = 0.3
+
+// 1순위 확률과 2순위와의 차이로 안내 수준을 정하며 확률 값은 바꾸지 않음.
+export function recognitionCertainty(candidates) {
+  const [first, second] = Array.isArray(candidates) ? candidates : []
+  if (typeof first?.confidence !== 'number') return 'LOW'
+  const margin = first.confidence - (typeof second?.confidence === 'number' ? second.confidence : 0)
+  if (first.confidence >= RECOGNITION_HIGH_CONFIDENCE && margin >= RECOGNITION_HIGH_MARGIN) return 'HIGH'
+  if (first.confidence < RECOGNITION_LOW_CONFIDENCE) return 'LOW'
+  return 'MEDIUM'
+}
+
+// 확신 수준별 안내 문구이며 HIGH에서도 사용자가 이름을 확인해야 함.
+export function recognitionCertaintyMessage(level) {
+  switch (level) {
+    case 'HIGH': return '1순위 후보를 미리 선택했습니다. 맞는지 확인해 주세요.'
+    case 'MEDIUM': return '후보가 비슷하게 나왔습니다. 맞는 재료를 골라 주세요.'
+    default: return '사진만으로는 확신하기 어렵습니다. 후보에 없으면 직접 입력하거나, 재료 하나만 가까이 밝게 다시 찍어 주세요.'
+  }
+}
+
 // 확인한 이름만 기존 등록 폼으로 전달하며 수량과 단위는 추정하지 않음.
 export function confirmedRecognitionName(name) {
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 100) return null

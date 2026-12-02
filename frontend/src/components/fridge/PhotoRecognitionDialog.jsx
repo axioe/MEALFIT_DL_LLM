@@ -3,7 +3,7 @@ import { Camera, X } from 'lucide-react'
 import { Spinner } from '@/components/common/Spinner'
 import { useIngredientRecognition } from '@/hooks/useIngredientRecognition'
 import { ingredientClassLabel } from '@/lib/ingredientLabels'
-import { confirmedRecognitionName, recognitionConfidence, ocrStatusMessage } from '@/models/ingredientRecognition'
+import { confirmedRecognitionName, recognitionConfidence, recognitionCertaintyMessage, ocrStatusMessage } from '@/models/ingredientRecognition'
 
 // 사진 후보를 확인하고 기존 등록 폼으로 이동하는 화면을 표시함.
 export function PhotoRecognitionDialog({ onClose, onConfirm }) {
@@ -59,6 +59,7 @@ export function PhotoRecognitionDialog({ onClose, onConfirm }) {
         </fieldset>}
         <fieldset className="min-w-0 space-y-2">
           <legend className="mb-2 text-sm font-bold">사진에서 예측한 식재료 Top-3</legend>
+          {photo.certainty && <p role="status" className={`rounded-xl p-3 text-xs leading-5 ${photo.certainty === 'LOW' ? 'bg-amber-50 text-amber-900' : 'bg-gray-50 text-gray-600'}`}>{recognitionCertaintyMessage(photo.certainty)}</p>}
           {photo.candidates.map((candidate, index) => <label key={candidate.className}
             className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 ${photo.selectedClass === candidate.className ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200'}`}>
             <input type="radio" name={`${id}-candidate`} checked={photo.selectedClass === candidate.className} onChange={() => photo.selectCandidate(candidate)} className="shrink-0 accent-emerald-600" />

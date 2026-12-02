@@ -49,12 +49,37 @@ _ALIAS_PATTERN = re.compile(
     r'(?<![가-힣A-Za-z0-9])' + _ORIGIN_PREFIX + '('
     + '|'.join(re.escape(name) for name in sorted(_ALIASES, key=len, reverse=True))
     + r')(?![가-힣A-Za-z])')
+# 사진 라벨 OCR에서만 쓰는 추가 재료명. 영수증 파서는 기존 사전만 쓰도록 분리함(영수증 결과 불변).
+# 확장 과일('배'는 한 글자 오탐이 많아 제외)과 DB 재료 기준표(V15)의 포장 상품·곡물·조미료.
+_EXTENDED_NAMES = (
+    '딸기', '귤', '두유', '그릭요거트', '렌틸콩', '병아리콩', '퀴노아', '오트밀', '메밀면', '대구', '호두',
+    '레몬', '바질', '파슬리', '꿀', '간장', '참기름', '들기름', '올리브유', '현미식초', '레몬즙', '김가루',
+    '소금', '후추', '참치 통조림', '통밀 식빵', '통밀 또띠아', '다진 마늘', '간 생강', '또띠아', '식빵', '식초',
+)
+_EXTENDED_ALIASES = dict(_ALIASES)
+_EXTENDED_ALIASES.update({name: name for name in _EXTENDED_NAMES})
+_EXTENDED_ALIASES.update({
+    '감귤': '귤', '밀감': '귤', '참치캔': '참치 통조림', '참치': '참치 통조림', '그릭 요거트': '그릭요거트',
+    '또르띠아': '또띠아', '토르티야': '또띠아', '통밀식빵': '통밀 식빵', '통밀또띠아': '통밀 또띠아',
+    '소바': '메밀면', '메밀국수': '메밀면', '올리브오일': '올리브유', '레몬주스': '레몬즙',
+    '다진마늘': '다진 마늘', '간생강': '간 생강', '조미김가루': '김가루', '현미 식초': '현미식초',
+})
+# 라벨에서 브랜드·수식어가 붙어 읽히는 경우(손큰토마토, 서울우유, 훈제연어)를 위해 두 글자 이상 재료명은
+# 앞에 한글이 붙어도 허용함. 뒤에 붙는 경우(토마토케첩)는 계속 막고, 한 글자 재료(무·햄·꿀·귤)와
+# 다른 말의 끝에 흔히 나오는 이름(여러가지의 가지)은 앞말 허용에서 제외함.
+_PREFIX_BLOCKED = {'가지'}
+_GLUED_NAMES = sorted((name for name in _EXTENDED_ALIASES
+                       if len(name.replace(' ', '')) >= 2 and name not in _PREFIX_BLOCKED), key=len, reverse=True)
+_EXTENDED_PATTERN = re.compile(
+    r'(?:(?<![가-힣A-Za-z0-9])' + _ORIGIN_PREFIX + '('
+    + '|'.join(re.escape(name) for name in sorted(_EXTENDED_ALIASES, key=len, reverse=True))
+    + r')|(?<![A-Za-z])(' + '|'.join(re.escape(name) for name in _GLUED_NAMES) + r'))(?![가-힣A-Za-z])')
 # 원재료·광고 문장은 상품명과 구분하며 텍스트 전체를 반환하지 않음.
 _NON_PRODUCT_LINE = re.compile(r'원재료|원료명|알레르기|함유|추출물|향료|맛있|브랜드|상표|증정|구매시|구매 시')
 
 
 # OCR 텍스트와 문자 신뢰도에서 독립적인 식재료 후보를 추출함.
-def extract_label_candidates(lines):
+def extract_label_candidates(lines, extended=False):
     if not isinstance(lines, (list, tuple)) or len(lines) > 128:
         return []
     candidates = {}
@@ -74,8 +99,9 @@ def extract_label_candidates(lines):
         text = ' '.join(unicodedata.normalize('NFKC', text).split())
         if _NON_PRODUCT_LINE.search(text):
             continue
-        for match in _ALIAS_PATTERN.finditer(text):
-            name = _ALIASES[match.group(1)]
+        pattern, aliases = (_EXTENDED_PATTERN, _EXTENDED_ALIASES) if extended else (_ALIAS_PATTERN, _ALIASES)
+        for match in pattern.finditer(text):
+            name = aliases[match.group(match.lastindex)]
             previous = candidates.get(name)
             if previous is None or confidence > previous['textConfidence']:
                 candidates[name] = {'ingredientName': name, 'textConfidence': float(confidence)}

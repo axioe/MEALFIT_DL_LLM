@@ -98,7 +98,46 @@ class LabelIngredientTest(unittest.TestCase):
         self.assertEqual([row['ingredientName'] for row in rows], ['딸기우유', '초코우유', '닭가슴살', '닭다리살'])
         self.assertTrue(all(row['textConfidence'] == .88 for row in rows))
 
+    # 확장 과일 클래스의 라벨명을 찾고 가공품·세부 우유명은 그대로 구분함.
+    def test_expanded_fruit_names(self):
+        for text, names in [('국내산 딸기 500g', ['딸기']), ('제주 감귤 3kg', ['귤']), ('밀감', ['귤']),
+                            ('딸기잼', []), ('딸기우유', ['딸기우유']), ('귤껍질차', [])]:
+            with self.subTest(text=text):
+                self.assertEqual([row['ingredientName'] for row in
+                                  extract_label_candidates([{'text': text, 'confidence': .9}], extended=True)], names)
+
+    # DB 재료 기준표의 포장 상품·조미료 이름을 기준표 표기로 찾음.
+    def test_db_standard_products(self):
+        for text, names in [('동원 참치 150g', ['참치 통조림']), ('그릭 요거트 플레인', ['그릭요거트']),
+                            ('국산콩 두유 190ml', ['두유']), ('통밀식빵', ['통밀 식빵']), ('엑스트라버진 올리브오일', ['올리브유']),
+                            ('국산 참기름', ['참기름']), ('천일염 소금 1kg', ['소금']), ('메밀국수', ['메밀면']),
+                            ('꿀맛 과자', []), ('우유', ['우유'])]:
+            with self.subTest(text=text):
+                self.assertEqual([row['ingredientName'] for row in
+                                  extract_label_candidates([{'text': text, 'confidence': .9}], extended=True)], names)
+
+
+    # 추가 재료명은 사진 라벨 OCR에서만 쓰고 영수증용 기본 사전 결과는 바꾸지 않음.
+    def test_extended_names_only_when_requested(self):
+        for text in ('참치캔150g', '딸기 500g', '국산 참기름'):
+            with self.subTest(text=text):
+                self.assertEqual(extract_label_candidates([{'text': text, 'confidence': .9}]), [])
+                self.assertTrue(extract_label_candidates([{'text': text, 'confidence': .9}], extended=True))
+
+    # 앞에 브랜드·수식어가 붙은 두 글자 이상 재료명은 찾고, 뒤에 붙은 가공품·한 글자·흔한 오탐은 막음.
+    def test_glued_prefix_names(self):
+        def names(text, extended=True):
+            return [row['ingredientName'] for row in extract_label_candidates([{'text': text, 'confidence': .9}], extended=extended)]
+        for text, expected in [('손큰토마토 1.5kg', ['토마토']), ('서울우유', ['우유']), ('훈제연어 200g', ['연어']),
+                               ('손큰양배추', ['양배추']), ('청양고추', ['고추']), ('동원참치', ['참치 통조림']),
+                               ('양조간장', ['간장']), ('돌미나리', ['미나리']),
+                               ('토마토케첩', []), ('여러가지 채소', []), ('단무지', []), ('나무', []),
+                               ('생햄', []), ('당근마켓', []), ('원재료명 손큰토마토', [])]:
+            with self.subTest(text=text):
+                self.assertEqual(names(text), expected)
+        # 영수증이 쓰는 기본 사전은 앞말 허용을 하지 않음.
+        self.assertEqual(names('손큰토마토', extended=False), [])
+
 
 if __name__ == '__main__':
     unittest.main()
-
