@@ -7,6 +7,7 @@ import com.mealfit.domain.inventory.entity.InventoryLot;
 import com.mealfit.domain.inventory.repository.InventoryLotRepository;
 import com.mealfit.domain.inventory.entity.LotStatus;
 import com.mealfit.domain.mealplan.dto.AiMealPlanRequest;
+import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
 import com.mealfit.domain.mealplan.dto.AiMealSuggestion;
 import com.mealfit.domain.mealplan.dto.MealPlanConfirmResponse;
 import com.mealfit.domain.mealplan.dto.MealPlanRecommendRequest;
@@ -65,6 +66,7 @@ public class MealPlanService {
     private final RecipeRepository recipeRepository;
     private final InventoryLotRepository inventoryLotRepository;
     private final FallbackRecipeSelector fallbackRecipeSelector;
+    private final ReferenceRecipeRetriever referenceRecipeRetriever;
     private final ObjectProvider<UserDietProfileProvider> profileProvider;
     private final ShoppingListService shoppingListService;
     private final CookingEventRepository cookingEventRepository;
@@ -313,15 +315,24 @@ public class MealPlanService {
                                   List<MealPlan> keptPlans) {
         LocalDate basis = basisDate(planDate);
         UserDietProfile profile = profileOf(userId);
+        List<InventoryLot> lots = availableLots(userId, basis);
+        // RAG 1단계: 보유·임박 재료와 겹치는 안전한 검수 레시피를 참고 자료로 함께 보낸다
+        List<ReferenceRecipe> references = referenceRecipeRetriever.retrieve(targets, profile.restrictedIngredients(),
+                lots.stream().map(InventoryLot::getIngredientName).toList(),
+                lots.stream().filter(lot -> {
+                    ExpirationStatus status = lot.expirationStatus(basis);
+                    return status == ExpirationStatus.TODAY || status == ExpirationStatus.IMMINENT;
+                }).map(InventoryLot::getIngredientName).toList(),
+                List.of(), profile.cookTimeMin(), true);
         AiMealPlanRequest aiRequest = new AiMealPlanRequest(planDate, targets, servings,
                 profile.goal(), profile.cookTimeMin(), profile.mealBudget(),
                 profile.allergies(), profile.excludedIngredients(),
-                availableLots(userId, basis).stream()
+                lots.stream()
                         .map(lot -> new AiMealPlanRequest.InventoryItem(lot.getIngredientName(), lot.getQuantity(),
                                 lot.getUnit(), lot.getExpiryDate(), lot.expirationStatus(basis)))
                         .toList(),
                 keptPlans.stream().map(plan -> plan.getRecipe().getName()).toList(),
-                recentRecipeNames(userId, planDate));
+                recentRecipeNames(userId, planDate), references);
         return new AiPreparation(aiRequest, profile.restrictedIngredients());
     }
 

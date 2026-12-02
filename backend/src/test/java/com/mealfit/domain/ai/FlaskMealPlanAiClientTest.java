@@ -7,6 +7,7 @@ import com.mealfit.domain.ai.client.FlaskMealPlanAiClient;
 import com.mealfit.domain.inventory.entity.ExpirationStatus;
 import com.mealfit.domain.mealplan.entity.MealType;
 import com.mealfit.domain.mealplan.dto.AiMealPlanRequest;
+import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -38,7 +39,8 @@ class FlaskMealPlanAiClientTest {
         return new AiMealPlanRequest(LocalDate.of(2026, 10, 23), List.of(MealType.LUNCH), 2,
                 "LOSE", 20, 8000, Set.of("땅콩"), Set.of("새우"),
                 List.of(new AiMealPlanRequest.InventoryItem("두부", new BigDecimal("300.125"), "g",
-                        LocalDate.of(2026, 10, 23), ExpirationStatus.IMMINENT)), List.of("확정 아침"), List.of("어제 메뉴"));
+                        LocalDate.of(2026, 10, 23), ExpirationStatus.IMMINENT)), List.of("확정 아침"), List.of("어제 메뉴"),
+                List.of(new ReferenceRecipe("두부 조림", 15, List.of("두부 300g", "간장 5g"), List.of("두부를 굽는다."))));
     }
 
     @Test void forwardsExistingContractAndMapsDecimalResponse() {
@@ -48,6 +50,9 @@ class FlaskMealPlanAiClientTest {
                 .andExpect(jsonPath("$.inventory[0].quantity").value(300.125))
                 .andExpect(jsonPath("$.goal").value("LOSE"))
                 .andExpect(jsonPath("$.keptMeals[0]").value("확정 아침"))
+                .andExpect(jsonPath("$.referenceRecipes[0].name").value("두부 조림"))
+                .andExpect(jsonPath("$.referenceRecipes[0].ingredients[0]").value("두부 300g"))
+                .andExpect(jsonPath("$.referenceRecipes[0].cookTimeMin").value(15))
                 .andExpect(jsonPath("$.userId").doesNotExist())
                 .andExpect(jsonPath("$.email").doesNotExist())
                 .andRespond(withSuccess("[" + MEAL + "]", MediaType.APPLICATION_JSON));

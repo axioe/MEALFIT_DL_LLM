@@ -14,6 +14,7 @@ import java.util.Set;
  * @param mealTypes   새로 추천할 끼니
  * @param keptMeals   그대로 두는 끼니의 메뉴명 (한 끼 재추천·확정 끼니 유지 시)
  * @param recentMeals 최근 식단 메뉴명 (반복 최소화)
+ * @param referenceRecipes 참고 자료로 주는 검수 레시피 (RAG, 알레르기·제외 재료를 걸러 낸 것)
  */
 public record AiMealPlanRequest(
         LocalDate planDate,
@@ -26,7 +27,8 @@ public record AiMealPlanRequest(
         Set<String> excludedIngredients,
         List<InventoryItem> inventory,
         List<String> keptMeals,
-        List<String> recentMeals
+        List<String> recentMeals,
+        List<ReferenceRecipe> referenceRecipes
 ) {
 
     public record InventoryItem(String ingredientName, BigDecimal quantity, String unit,

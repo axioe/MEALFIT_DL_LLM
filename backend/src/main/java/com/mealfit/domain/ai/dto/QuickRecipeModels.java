@@ -2,6 +2,7 @@ package com.mealfit.domain.ai.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
+import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -18,7 +19,8 @@ public final class QuickRecipeModels {
     public record Stock(String name, BigDecimal quantity, String unit, LocalDate expirationDate) { }
     public record AiRequest(List<Stock> ingredients, List<String> selectedIngredients,
                             int maxCookingMinutes, int recommendationCount, String userGoal,
-                            Set<String> allergies, Set<String> excludedIngredients) { }
+                            Set<String> allergies, Set<String> excludedIngredients,
+                            List<ReferenceRecipe> referenceRecipes) { }
     public record Response(@NotBlank @Pattern(regexp = "AI_GENERATED") String source,
                            @NotNull LocalDate asOfDate,
                            @NotEmpty @Size(max = 5) List<@NotNull @Valid Recipe> recipes) { }
