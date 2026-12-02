@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { getErrorMessage } from '@/api/client'
 import { inventoryApi } from '@/api/inventory'
-import { validateRecognitionPhoto } from '@/models/ingredientRecognition'
+import { recognitionCertainty, validateRecognitionPhoto } from '@/models/ingredientRecognition'
 import { ingredientClassLabel } from '@/lib/ingredientLabels'
 
 // 사진 수명·중복 요청·인식 오류를 관리하고 재고 저장은 수행하지 않음.
@@ -63,7 +63,9 @@ export function useIngredientRecognition() {
     setIngredientName('')
     setSelectedClass('')
     try {
-      await mutation.mutateAsync({ image: state.selection.file, signal: state.controller.signal })
+      const result = await mutation.mutateAsync({ image: state.selection.file, signal: state.controller.signal })
+      // 확신이 높을 때만 1순위를 수정 가능한 이름 입력값에 미리 채움.
+      if (state.mounted && recognitionCertainty(result?.candidates) === 'HIGH') selectCandidate(result.candidates[0])
     } catch (failure) {
       if (state.mounted && !state.controller.signal.aborted) {
         setError(getErrorMessage(failure, failure.message || '사진을 인식하지 못했습니다. 다시 시도해 주세요.'))
@@ -102,6 +104,7 @@ export function useIngredientRecognition() {
     selectPhoto, selectCandidate, selectOcrCandidate, recognize, rejectPreview,
     ocr: mutation.data?.ocr,
     candidates: mutation.data?.candidates ?? [], modelVersion: mutation.data?.modelVersion,
+    certainty: mutation.data ? recognitionCertainty(mutation.data.candidates) : null,
     busy: checking || mutation.isPending,
   }
 }

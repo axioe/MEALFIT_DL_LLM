@@ -9,6 +9,11 @@ from pathlib import Path, PurePosixPath
 from mealfit_ai.errors import ServiceError
 
 MAX_IMAGE_BYTES = 10 * 1024**2
+TOP_K = 3
+BASE_CLASS_COUNT = 51
+# 51번부터 이 순서로만 추가함(51~55: 과일 5종, 56~60: DB 재료 기준표 중 학습 사진을 확보한 재료).
+EXPANDED_CLASSES = ('apple', 'pear', 'banana', 'strawberry', 'mandarin',
+                    'blueberry', 'walnut', 'lentil', 'lemon', 'bread')
 
 
 class CompatibleUnpickler(pickle.Unpickler):
@@ -48,12 +53,48 @@ def read_image(data):
         raise ServiceError(400, 'VISION_001', '정상적인 JPEG·PNG 이미지를 입력해 주세요.', 'image') from None
 
 
+# 51개 서비스 모델 또는 확장 순서를 지킨 모델의 인덱스를 검사하고 클래스명을 반환함.
+def class_names(mapping):
+    if (not isinstance(mapping, dict)
+            or not BASE_CLASS_COUNT <= len(mapping) <= BASE_CLASS_COUNT + len(EXPANDED_CLASSES)):
+        raise ValueError('클래스 수 오류')
+    if sorted(mapping.values()) != list(range(len(mapping))):
+        raise ValueError('클래스 인덱스 오류')
+    extra = len(mapping) - BASE_CLASS_COUNT
+    if any(mapping.get(name) != index
+           for index, name in enumerate(EXPANDED_CLASSES[:extra], BASE_CLASS_COUNT)):
+        raise ValueError('확장 클래스 순서 오류')
+    return [name for name, _ in sorted(mapping.items(), key=lambda row: row[1])]
+
+
+# 좌우 반전 TTA를 켜면 원본과 반전 이미지를 함께 추론함. 원본 이미지는 바꾸지 않음.
+def tta_views(image, enabled):
+    if not enabled:
+        return [image]
+    from PIL import ImageOps
+    return [image, ImageOps.mirror(image)]
+
+
+# 평균 확률에서 Top-K 후보를 확률 내림차순으로 만듦.
+def top_candidates(probabilities, names, k=TOP_K):
+    if len(probabilities) != len(names) or len(names) < k:
+        raise ValueError('예측 출력 오류')
+    ranked = sorted(range(len(names)), key=lambda index: (-probabilities[index], index))[:k]
+    return [{'className': names[index], 'confidence': float(probabilities[index])} for index in ranked]
+
+
+def _flag(value):
+    return str(value).strip().lower() in {'1', 'true', 'yes', 'on'}
+
+
 class IngredientClassifier:
     # 앱별 모델 캐시와 초기 로딩 잠금을 준비함.
     def __init__(self, config):
         self.path = config.get('VISION_MODEL_PATH', '')
         self.sha256 = config.get('VISION_MODEL_SHA256', '')
         self.version = config.get('VISION_MODEL_VERSION', 'efficientnet-b0-stage3-epoch19')
+        # 검증 전까지 기본은 끔. 켜면 CPU 추론 시간이 약 2배가 됨.
+        self.tta = _flag(config.get('VISION_TTA', 'false'))
         self.model = None
         self.lock = threading.Lock()
 
@@ -77,14 +118,13 @@ class IngredientClassifier:
                 # 자체 학습·해시 검증을 마친 체크포인트만 호환 로더로 읽음.
                 state = torch.load(io.BytesIO(raw), map_location='cpu', weights_only=False,
                                    pickle_module=CompatiblePickle)
-                mapping = state['class_indices']['efficientnet_imagefolder']
-                if len(mapping) != 51 or set(mapping.values()) != set(range(51)):
-                    raise ValueError('클래스 매핑 오류')
-                model = timm.create_model('efficientnet_b0.ra_in1k', pretrained=False, num_classes=51)
+                names = class_names(state['class_indices']['efficientnet_imagefolder'])
+                # 학습·평가(ml/train.py, ml/evaluate.py)와 같은 timm 평가 변환을 사용함.
+                model = timm.create_model('efficientnet_b0.ra_in1k', pretrained=False, num_classes=len(names))
                 model.load_state_dict(state['model'], strict=True)
                 model.eval()
                 transform = timm.data.create_transform(**timm.data.resolve_model_data_config(model), is_training=False)
-                self.names = [name for name, index in sorted(mapping.items(), key=lambda row: row[1])]
+                self.names = names
                 self.transform = transform
                 self.model = model
             except Exception:
@@ -96,13 +136,12 @@ class IngredientClassifier:
         try:
             import torch
 
+            views = tta_views(image, self.tta)
             with torch.inference_mode():
-                logits = self.model(self.transform(image).unsqueeze(0))
-                if logits.shape != (1, 51) or not torch.isfinite(logits).all():
+                logits = self.model(torch.stack([self.transform(view) for view in views]))
+                if tuple(logits.shape) != (len(views), len(self.names)) or not torch.isfinite(logits).all():
                     raise ValueError('예측 출력 오류')
-                values, indices = logits.softmax(1).topk(3, dim=1)
-            return {'modelVersion': self.version, 'candidates': [
-                {'className': self.names[index], 'confidence': float(value)}
-                for value, index in zip(values[0].tolist(), indices[0].tolist())]}
+                probabilities = logits.softmax(1).mean(0).tolist()
+            return {'modelVersion': self.version, 'candidates': top_candidates(probabilities, self.names)}
         except Exception:
             raise ServiceError(500, 'VISION_003', '이미지 인식에 실패했습니다. 다시 시도해 주세요.') from None

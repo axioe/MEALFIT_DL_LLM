@@ -9,18 +9,43 @@ import time
 from pathlib import Path
 
 
+# 허용한 로컬 모델 이름만 씀(기본은 기존 v3, 사진 라벨 OCR은 설정 시 v5 경량).
+DET_MODELS = {'PP-OCRv3_mobile_det', 'PP-OCRv5_mobile_det'}
+REC_MODELS = {'korean_PP-OCRv3_mobile_rec', 'korean_PP-OCRv5_mobile_rec'}
+LABEL_MIN_SIDE = 960
+
+
+# 환경 변수의 모델 이름을 허용 목록으로 검사함.
+def model_names(environ):
+    det = environ.get('MEALFIT_OCR_DET_NAME') or 'PP-OCRv3_mobile_det'
+    rec = environ.get('MEALFIT_OCR_REC_NAME') or 'korean_PP-OCRv3_mobile_rec'
+    if det not in DET_MODELS or rec not in REC_MODELS:
+        raise FileNotFoundError('허용하지 않은 OCR 모델 이름')
+    return det, rec
+
+
+# 작은 라벨 사진은 긴 변 960px까지 최대 2배 확대한 크기를 반환함(큰 사진은 그대로).
+def upscaled_size(width, height):
+    longest = max(width, height)
+    if longest <= 0 or longest >= LABEL_MIN_SIDE:
+        return width, height
+    scale = min(2.0, LABEL_MIN_SIDE / longest)
+    return round(width * scale), round(height * scale)
+
+
 # 다운로드 없이 지정된 검출·한국어 인식 모델만 불러옴.
 def load_engine():
     directories = [os.environ.get('MEALFIT_OCR_DET_DIR', ''), os.environ.get('MEALFIT_OCR_REC_DIR', '')]
     if any(not directory or not all((Path(directory) / filename).is_file()
            for filename in ('inference.json', 'inference.pdiparams', 'inference.yml')) for directory in directories):
         raise FileNotFoundError('로컬 OCR 모델 파일이 없음')
+    det_name, rec_name = model_names(os.environ)
     from paddleocr import PaddleOCR
 
     return PaddleOCR(
-        text_detection_model_name='PP-OCRv3_mobile_det',
+        text_detection_model_name=det_name,
         text_detection_model_dir=os.environ['MEALFIT_OCR_DET_DIR'],
-        text_recognition_model_name='korean_PP-OCRv3_mobile_rec',
+        text_recognition_model_name=rec_name,
         text_recognition_model_dir=os.environ['MEALFIT_OCR_REC_DIR'],
         use_doc_orientation_classify=False, use_doc_unwarping=False,
         use_textline_orientation=False, device='cpu', cpu_threads=2,
@@ -33,7 +58,12 @@ def read_lines(engine, encoded, include_boxes=False):
     from PIL import Image
 
     with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
-        pixels = np.asarray(image.convert('RGB'))[:, :, ::-1].copy()
+        image = image.convert('RGB')
+        if os.environ.get('MEALFIT_OCR_LABEL_UPSCALE') == '1':
+            size = upscaled_size(*image.size)
+            if size != image.size:
+                image = image.resize(size, Image.Resampling.LANCZOS)
+        pixels = np.asarray(image)[:, :, ::-1].copy()
     lines = []
     text_length = 0
     for result in engine.predict(input=pixels):

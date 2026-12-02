@@ -33,7 +33,7 @@ def recognize_ingredients():
         with current_app.extensions['vision_lock']:
             ocr = current_app.extensions.get('label_ocr')
             if ocr is None:
-                ocr = LabelOcrService(current_app.config)
+                ocr = LabelOcrService(current_app.config, label_models=True)
                 current_app.extensions['label_ocr'] = ocr
     try:
         result['ocr'] = ocr.recognize(image)

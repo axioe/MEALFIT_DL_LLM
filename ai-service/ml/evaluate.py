@@ -57,6 +57,44 @@ def matrix_output(root, matrix, names):
     fig.tight_layout(); fig.savefig(root/'confusion_matrix.png', dpi=150); plt.close(fig)
 
 
+THRESHOLDS = (0.0, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+
+
+# 1순위 확률 임계값별로 자동 제안 비율·정확도와 보정 오차(ECE)를 계산함.
+def threshold_report(rows, thresholds=THRESHOLDS, bins=10):
+    if not rows:
+        raise ValueError('평가 표본이 없음')
+    report = []
+    for threshold in thresholds:
+        kept = [row for row in rows if row['probability'] >= threshold]
+        rest = [row for row in rows if row['probability'] < threshold]
+        report.append({'threshold': threshold, 'coverage': len(kept) / len(rows), 'kept': len(kept),
+                       'top1_accuracy_kept': (sum(r['actual'] == r['predicted'] for r in kept) / len(kept)
+                                              if kept else None),
+                       'top3_accuracy_rest': (sum(r['actual'] in json.loads(r['top3']) for r in rest) / len(rest)
+                                              if rest else None)})
+    ece = 0.0
+    for index in range(bins):
+        low, high = index / bins, (index + 1) / bins
+        members = [r for r in rows if low <= r['probability'] < high or (index == bins - 1 and r['probability'] == 1)]
+        if members:
+            accuracy = sum(r['actual'] == r['predicted'] for r in members) / len(members)
+            confidence = sum(r['probability'] for r in members) / len(members)
+            ece += len(members) / len(rows) * abs(accuracy - confidence)
+    return {'thresholds': report, 'ece': ece, 'bins': bins}
+
+
+# 정답·예측 쌍별 오분류 횟수를 많은 순서로 반환함.
+def top_confusions(rows, limit=20):
+    counts = {}
+    for row in rows:
+        if row['actual'] != row['predicted']:
+            key = (row['actual'], row['predicted'])
+            counts[key] = counts.get(key, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
+    return [{'actual': actual, 'predicted': predicted, 'count': count} for (actual, predicted), count in ranked]
+
+
 # 검증한 결과 ZIP에서 해당 모델 best만 별도 분석 폴더에 복사함.
 def weight_file(args, root):
     member = ('runs/baseline_01/efficientnet/best.pt' if args.model == 'efficientnet'
@@ -249,6 +287,9 @@ def efficientnet(args, root, weight):
     with torch.inference_mode():
         for images, labels in loader:
             probabilities = model(images).softmax(1)
+            if getattr(args, 'tta', False):
+                # 중앙 크롭 뒤 좌우 반전은 서비스의 원본 반전 TTA와 같은 입력임.
+                probabilities = (probabilities + model(images.flip(3)).softmax(1)) / 2
             top = probabilities.topk(3, dim=1)
             for index, target in enumerate(labels.tolist()):
                 prediction = int(top.indices[index, 0])
@@ -275,6 +316,9 @@ def efficientnet(args, root, weight):
     table(root/'predictions.csv', rows)
     errors = [row for row in rows if row['actual'] != row['predicted']]
     table(root/'errors.csv', errors)
+    table(root/'top_confusions.csv', top_confusions(rows))
+    calibration = threshold_report(rows)
+    table(root/'thresholds.csv', calibration['thresholds'])
     matrix_output(root, confusion_matrix(actual, predicted, labels=list(range(class_count))), names)
     (root/'group_metrics.json').write_text(json.dumps(classification_slices(rows, names), indent=2), encoding='utf-8')
     missing = [name for i,name in enumerate(names) if not metrics['per_class_support'][i]]
@@ -286,7 +330,8 @@ def efficientnet(args, root, weight):
                 split=split, selection_allowed=split=='valid', final_holdout_result=split=='holdout',
                 independence_status=('CONDITIONAL_DIAGNOSTIC' if split=='diagnostic' else
                                      'USER_REVIEWED_HOLDOUT' if split=='holdout' else 'EXISTING_VALIDATION'),
-                service_replacement_allowed=False)
+                service_replacement_allowed=False, tta=bool(getattr(args, 'tta', False)),
+                ece=calibration['ece'], thresholds=calibration['thresholds'])
 
 
 # 위치가 겹친 객체를 먼저 연결해 클래스 혼동과 순수 미탐·오탐을 구분함.
@@ -395,6 +440,7 @@ def main():
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--holdout-approval', type=Path)
     parser.add_argument('--holdout-ledger', type=Path)
+    parser.add_argument('--tta', action='store_true', help='좌우 반전 평균(서비스 VISION_TTA와 동일)')
     args=parser.parse_args()
     request = validate_evaluation_request(args)
     if args.split != 'valid':

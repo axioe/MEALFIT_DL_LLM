@@ -12,11 +12,14 @@ const checkpointClasses = ['anchovy','bean_sprouts','beef','bellflowerroot','bok
   'manila_clam','mussel','napa_cabbage','onion','oyster_mushroom','paprika','pepper','perilla_leaves','pork',
   'potato','pumpkin','radish','salmon','sausage','shepherd_s_purse','shiitake','shrimp','small_octopus','squid',
   'sweetpotato','tofu','tomato','watercress','zucchini']
+const expandedClasses = ['apple','pear','banana','strawberry','mandarin']
+const dbClasses = ['blueberry','walnut','lentil','lemon','bread']
 
-test('체크포인트 51개 클래스에 누락·추가 없이 한국어 표시명이 존재한다', () => {
-  assert.deepEqual(Object.keys(INGREDIENT_CLASS_LABELS).sort(), [...checkpointClasses].sort())
+test('체크포인트 51개·확장 과일 5개·DB 재료 5개 클래스에 누락·추가 없이 한국어 표시명이 존재한다', () => {
+  assert.deepEqual(Object.keys(INGREDIENT_CLASS_LABELS).sort(), [...checkpointClasses, ...expandedClasses, ...dbClasses].sort())
   assert.equal(Object.isFrozen(INGREDIENT_CLASS_LABELS), true)
-  for (const name of checkpointClasses) assert.match(ingredientClassLabel(name), /[가-힣]/)
+  for (const name of [...checkpointClasses, ...expandedClasses, ...dbClasses]) assert.match(ingredientClassLabel(name), /[가-힣]/)
+  assert.deepEqual(expandedClasses.map(ingredientClassLabel), ['사과','배','바나나','딸기','귤'])
 })
 
 test('고추·파프리카와 상추·깻잎을 구분하고 승인된 미나리 표시를 사용한다', () => {

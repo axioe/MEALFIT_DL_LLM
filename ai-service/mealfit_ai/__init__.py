@@ -44,10 +44,13 @@ def create_app(config=None):
                       TODAY=lambda: datetime.now(KST).date())
     app.config.update(VISION_MODEL_PATH=os.getenv('VISION_MODEL_PATH', ''),
                       VISION_MODEL_SHA256=os.getenv('VISION_MODEL_SHA256', ''),
-                      VISION_MODEL_VERSION=os.getenv('VISION_MODEL_VERSION', 'efficientnet-b0-stage3-epoch19'))
+                      VISION_MODEL_VERSION=os.getenv('VISION_MODEL_VERSION', 'efficientnet-b0-stage3-epoch19'),
+                      VISION_TTA=os.getenv('VISION_TTA', 'false'))
     app.config.update(OCR_PYTHON=os.getenv('OCR_PYTHON', sys.executable),
                       OCR_DET_MODEL_DIR=os.getenv('OCR_DET_MODEL_DIR', ''),
                       OCR_REC_MODEL_DIR=os.getenv('OCR_REC_MODEL_DIR', ''),
+                      LABEL_OCR_DET_MODEL_DIR=os.getenv('LABEL_OCR_DET_MODEL_DIR', ''),
+                      LABEL_OCR_REC_MODEL_DIR=os.getenv('LABEL_OCR_REC_MODEL_DIR', ''),
                       OCR_TIMEOUT_SECONDS=8,
                       OCR_AUX_ENABLED=os.getenv('OCR_AUX_ENABLED', 'false').lower() == 'true',
                       OCR_AUX_REC_MODEL_DIR=os.getenv('OCR_AUX_REC_MODEL_DIR', ''))
@@ -58,10 +61,17 @@ def create_app(config=None):
     app.extensions['vision_lock'] = threading.Lock()
     app.extensions['pose_lock'] = threading.Lock()
     if 'OCR_PREDICTOR' not in app.config:
-        app.extensions['label_ocr'] = LabelOcrService(app.config)
-        app.extensions['label_ocr'].warmup()
+        # 영수증과 공유하는 기존 v3 워커. 사진 라벨용 v5 설정이 있으면 라벨만 별도 워커를 씀.
+        app.extensions['shared_ocr'] = LabelOcrService(app.config)
+        app.extensions['shared_ocr'].warmup()
+        label_ocr = LabelOcrService(app.config, label_models=True)
+        if label_ocr.det_name:
+            label_ocr.warmup()
+        else:
+            label_ocr = app.extensions['shared_ocr']
+        app.extensions['label_ocr'] = label_ocr
     if 'RECEIPT_PREDICTOR' not in app.config:
-        app.extensions['receipt_ocr'] = ReceiptOcrService(app.config, worker=app.extensions.get('label_ocr'))
+        app.extensions['receipt_ocr'] = ReceiptOcrService(app.config, worker=app.extensions.get('shared_ocr'))
         app.extensions['receipt_ocr'].warmup()
     app.register_blueprint(receipt_bp)
     app.register_blueprint(vision_bp)

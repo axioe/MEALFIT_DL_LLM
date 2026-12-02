@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
-import { validateRecognitionPhoto, readRecognitionResponse, recognitionConfidence, confirmedRecognitionName, MAX_PHOTO_BYTES } from '../src/models/ingredientRecognition.js'
+import { validateRecognitionPhoto, readRecognitionResponse, recognitionConfidence, confirmedRecognitionName, MAX_PHOTO_BYTES,
+  recognitionCertainty, recognitionCertaintyMessage } from '../src/models/ingredientRecognition.js'
 import { STOCK_IN_INITIAL_FORM, validateStockInForm, buildStockInBody } from '../src/models/inventoryForm.js'
 
 const png = [137, 80, 78, 71, 13, 10, 26, 10]
@@ -178,3 +179,15 @@ test('승인된 OCR 세부명은 기존 사진 응답과 재고 등록 계약을
   }
 })
 
+test('1순위 확률과 2순위 차이로 사진 인식 확신 수준을 나눈다', () => {
+  const c = (...values) => values.map((confidence, index) => ({ className: `c${index}`, confidence }))
+  assert.equal(recognitionCertainty(c(0.95, 0.03, 0.01)), 'HIGH')
+  assert.equal(recognitionCertainty(c(0.6, 0.3, 0.05)), 'HIGH')
+  assert.equal(recognitionCertainty(c(0.6, 0.45, 0.05)), 'MEDIUM')
+  assert.equal(recognitionCertainty(c(0.45, 0.2, 0.1)), 'MEDIUM')
+  assert.equal(recognitionCertainty(c(0.29, 0.2, 0.1)), 'LOW')
+  assert.equal(recognitionCertainty([]), 'LOW')
+  assert.equal(recognitionCertainty(null), 'LOW')
+  for (const level of ['HIGH', 'MEDIUM', 'LOW']) assert.match(recognitionCertaintyMessage(level), /[가-힣]/)
+  assert.match(recognitionCertaintyMessage('LOW'), /직접 입력/)
+})
