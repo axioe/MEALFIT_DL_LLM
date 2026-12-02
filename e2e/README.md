@@ -36,10 +36,16 @@ PL 담당 범위(알레르기 · 알레르기 반영 추천 · 레시피 알레�
    E2E_H2_JAR=<gradle 캐시의 h2-2.3.232.jar> E2E_H2_URL="<1번과 같은 H2 URL>" npm test
    ```
 
-- `global-setup.js`가 테스트 계정 10개를 회원가입으로 만들고, 메일 발송은 범위 밖이라 로컬 H2에서 이메일 인증만 완료 처리한 뒤 로그인한다.
+- `global-setup.js`가 시나리오별 테스트 계정을 회원가입으로 만들고, 메일 발송은 범위 밖이라 로컬 H2에서 이메일 인증만 완료 처리한 뒤 로그인한다.
   계정 정보는 `.auth/users.json`(git 제외)에만 남는다.
 - 결과: `results/html`(실행 보고서) · `results/results.json` · `results/screens`(케이스별 캡처).
 - PostgreSQL로 돌릴 때는 1번의 `spring.datasource.url`을 로컬 PostgreSQL로 바꾸고, `global-setup.js`의 인증 처리 부분을 psql로 바꾼다.
+
+### 대시보드·체중·AI 복구 검증
+
+위 H2 백엔드와 프론트에서 `npx playwright test local-integration.ui.spec.js --project=ui --trace off`를 실행한다. QA-22는 임박 재고 수량을 수정하고 장보기 구매를 완료한 뒤 실제 화면과 API를 대조한다. 체중은 추가·수정·새로고침·홈 표시·삭제를 검증한다.
+
+복구 테스트는 처음에 비어 있는 로컬 포트에 테스트용 AI 응답 서버를 잠시 연다. Spring의 `AI_SERVICE_URL=http://127.0.0.1:59999`와 테스트의 포트가 일치해야 한다. 다른 빈 포트를 쓰면 `E2E_AI_STUB_PORT`도 같은 번호로 지정한다. 연결 실패와 무응답을 각각 확인한 뒤 정상 응답으로 전환해 수동 재시도 횟수와 화면을 검사한다. 빠른 검증에는 백엔드의 `AI_READ_TIMEOUT=1s`를 사용할 수 있다.
 
 ### LLM 켠 실행 (BB-RA-03)
 

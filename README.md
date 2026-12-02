@@ -6,9 +6,9 @@
 
 > 발표: 2026-10-23 (금) · 시연 범위: 회원가입·프로필 → 냉장고 재고 등록 → AI 3끼 추천과 서버 검증 → 확정과 장보기 목록 → 조리 차감·취소 복원 → 섭취 기록 → 대시보드
 
-## 현재 구현 상태 (2026-12-01, `develop`·`main` 기준)
+## 구현 상태 (2026-12-02, 로컬 작업 브랜치 기준)
 
-회원·마이페이지부터 **재고 → 식단 추천·확정 → 장보기 → 조리 → 섭취 기록**까지 화면과 API가 연결되어 동작한다. 하루 3끼·15분 요리 AI 추천은 Flask + 자체 LLM(Ollama, gemma4:e2b)으로 연결되어 있다(외부 AI API 미사용). 운영 EC2는 LLM을 켜지 않아 검수 레시피로 대체한다. **대시보드 일부(오늘 운동·체중·코칭), 캘린더·체중 API**가 남아 있다.
+회원·마이페이지부터 **재고 → 식단 추천·확정 → 장보기 → 조리 → 섭취 기록**까지 화면과 API가 연결되어 동작한다. 하루 3끼·15분 요리 AI 추천은 Flask + 자체 LLM(Ollama, gemma4:e2b)으로 연결되어 있다(외부 AI API 미사용). LLM을 사용할 수 없으면 하루 식단은 검수 레시피로 대체하고, 15분 요리는 오류 사유를 화면에 표시한다.
 
 | 기능 | 백엔드 API | 프론트 화면 | 남은 일 |
 |---|---|---|---|
@@ -22,13 +22,13 @@
 | 레시피 상세·인분 환산 | ✅ | ✅ | |
 | 자동 장보기 (부족분·부분 구매·입고) | ✅ | ✅ | |
 | 조리 차감·사용량 수정·식단 없는 조리·취소 복원 | ✅ | ✅ | |
-| 15분 요리 AI 추천 (Spring → Flask → 자체 LLM) | ✅ | ✅ | 운영 EC2는 LLM 미가동(`LLM_BASE_URL` 비움) → 검수 레시피 대체 |
-| 대시보드 | ⚠️ 프로필·섭취만 실제 | ⚠️ 오늘 운동·체중·코칭·컨디션은 예시 데이터 (`api/mocks/dashboardMock`) | 해당 API |
+| 15분 요리 AI 추천 (Spring → Flask → 자체 LLM) | ✅ | ✅ | AI 연결 실패·시간 초과 시 화면에서 재시도 |
+| 대시보드 | ✅ 재고·식단·장보기·섭취·운동·체중 | ✅ | 컨디션 코칭은 예시 |
 | 섭취 기록 (먹음/건너뜀) | ✅ `/intake-logs` | ✅ | |
 | 운동 추천·루틴·기록 (규칙 엔진) | ✅ `/workout` · `/workout-routines` · `/workout-logs` | ✅ | 자세 판별은 운영 기본 꺼짐 (`AI_POSE_ENABLED`) |
-| 캘린더·체중 | ❌ | ⚠️ 화면만 | API |
+| 캘린더·체중 | ✅ `/calendar` · `/me/weights` | ✅ | 로컬 검증 |
 
-- 대시보드의 예시 데이터는 `frontend/src/api/dashboard.js`가 `api/mocks/dashboardMock`에서 가져온다. API가 완성되면 해당 함수를 실제 호출로 바꾼다.
+- 대시보드의 컨디션 코칭 예시는 `frontend/src/api/mocks/dashboardMock.js`에서 가져온다. 체중 카드와 날짜별 캘린더는 로그인한 회원의 기록을 조회한다.
 - 하루 3끼 추천은 `FlaskMealPlanAiClient`로 AI를 부르고, 실패·미설정이면 검수 레시피(`V15`·`V16`)로 대체한다. 프로필의 알레르기·제외 재료는 `UserDietProfileProviderImpl`로 식단 추천·확정과 15분 요리 추천 검증에 반영된다.
 
 ## 개요서와 달라진 점
@@ -60,7 +60,7 @@ MealFit/
 │        ├─ dto/                  요청·응답 (View로 나가는 모양)
 │        └─ client/ config/ exception/   외부 AI 호출, 설정, 도메인 예외 (필요한 도메인만)
 │        도메인: auth, user, inventory, mealplan, recipe, shopping, cooking, intake, workout, ai
-├─ backend/src/main/resources/db/migration/postgresql/   V1–V7, V9–V18 (V8은 db/vendor/postgresql/)
+├─ backend/src/main/resources/db/migration/postgresql/   V1–V7, V9–V20 (V8은 db/vendor/postgresql/)
 ├─ ai-service/                    Python Flask + 자체 LLM(Ollama)
 │  ├─ app.py                      실행 진입점 (python app.py)
 │  ├─ mealfit_ai/
@@ -90,6 +90,19 @@ MealFit/
 ├─ docker-compose.ci.yml          CI 통합 검사용 (운영 구성 + PostgreSQL 컨테이너)
 └─ .env.example, .env.prod.example
 ```
+
+## 로컬 기능 검증 (V19·V20)
+
+로그인한 회원은 `/calendar`에서 해당 기간의 식단·섭취·운동 기록을 조회하고, `/weight`에서 측정 날짜별 체중을 추가·수정·삭제할 수 있다. 홈 체중 카드는 최근 측정값을 보여 주며, 측정 기록이 없으면 프로필의 체중을 사용한다. 컨디션 코칭은 예시 영역이다.
+
+| API | 동작 |
+|---|---|
+| `GET /api/v1/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` | 최대 42일, 본인 식단·섭취·운동 기록 |
+| `GET /api/v1/me/weights` | 날짜순 체중 기록 |
+| `PUT /api/v1/me/weights/{date}` | 해당 날짜의 체중(30~250kg, 소수 1자리)과 선택 메모(200자) 저장 |
+| `DELETE /api/v1/me/weights/{date}` | 해당 날짜의 본인 기록 삭제 |
+
+AI 생성 요청은 V19에 호출 시도와 결과를 기록한다. 한국 날짜별 한도는 `AI_DAILY_GENERATION_LIMIT`을 설정했을 때 적용된다. 오류·재시도 계약은 [15분 요리 문서](docs/quick-ai.md), 화면 검증은 [블랙박스 테스트 실행 방법](e2e/README.md)을 따른다.
 
 ## 로컬 실행
 
@@ -122,7 +135,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
    벡터 검색까지 확인하려면 Docker의 `pgvector/pgvector:pg16`을 쓴다. **V8을 건너뛴 DB에서 이 줄만 지우면 안 된다.** 이미 V9 이후가 적용돼 있어 Flyway 검증 오류로 백엔드가 뜨지 않는다. pgvector가 있는 DB를 새로 만들어 연결하고 이 줄을 지운다.
 4. 이후는 위와 같이 `backend`·`frontend`를 실행한다.
 
-**현재 화면에서 예시 데이터인 부분:** 대시보드의 식단·운동·체중·AI 코칭 영역과 섭취 기록(먹었어요/건너뛰었어요)은 아직 API가 없어 예시 데이터다 (`frontend/src/api/dashboard.js`의 `MOCK`). 냉장고·식단 추천·확정·장보기·조리·취소는 실제 DB로 동작한다.
+로그인 후 대시보드의 식단·섭취·임박 재고·장보기·운동은 집계 API, 체중은 체중 기록과 프로필 API에서 읽는다. 접힌 컨디션 코칭 영역은 예시로 표시한다.
 - **회원가입 후 이메일 인증을 해야 로그인된다.** 기본(`MAIL_PROVIDER=log`)은 메일을 보내지 않고 인증 링크를 백엔드 콘솔에 출력한다. 실제 발송이 필요할 때만 `.env`에 SMTP 값을 넣는다.
 - **로컬 백엔드를 운영 DB(RDS)에 연결하지 않는다.** 실행만 해도 작업 중인 마이그레이션이 운영에 적용될 수 있다.
 - 테이블은 Spring 실행 시 Flyway가 자동으로 만든다. 예전 스키마로 실행한 적이 있어 Flyway 오류가 나면 `docker compose down -v` 후 다시 띄운다.
@@ -279,8 +292,8 @@ feature/* ──PR──▶ develop(벽) ──PR──▶ main ──자동─�
 - pgvector처럼 실제 PostgreSQL에서만 되는 마이그레이션은 `db/vendor/postgresql/`에 두고 번호는 이어서 매긴다 (V8 = `recipe_embeddings`, 레시피 검색). RDS에서는 관리 계정으로 `CREATE EXTENSION vector;`를 먼저 실행한다
 - 테스트는 H2(PostgreSQL 모드)로 돌고, CI의 backend 작업은 실제 PostgreSQL(pgvector/pgvector:pg16)에서 마이그레이션·엔티티 검증(`PostgresSchemaIntegrationTest`)을 함께 돈다
 - PostgreSQL IDENTITY는 ID를 직접 넣어도 다음 값이 올라가지 않는다. 데이터 이관 뒤에는 시퀀스를 `setval`로 맞춘다
-- 현재 V1(핵심 업무 테이블) · V2(로컬 대체 레시피) · V3(회원·프로필) · V4(Refresh Token) · V5(식단 없는 조리) · V6(마이페이지 상세) · V7(탈퇴 시각) · V8(레시피 임베딩, vendor) · V9(이메일 인증) · V10(운동 사전) · V11(운동 루틴) · V12(소셜 계정) · V13(알레르기 사전) · V14(운동 기록) · V15(검수 레시피) · V16(검수 레시피 대체 사용) · V17(영수증 일괄 등록 요청) · V18(검수 레시피 양념 수정)
-- **이미 머지된 `V*.sql`은 절대 수정하지 않는다.** 변경은 `db/migration/postgresql/`에 다음 번호의 새 파일 `V19__설명.sql` (2026-12-01 기준, 최신 develop에서 다시 확인)
+- 현재 V1(핵심 업무 테이블) · V2(로컬 대체 레시피) · V3(회원·프로필) · V4(Refresh Token) · V5(식단 없는 조리) · V6(마이페이지 상세) · V7(탈퇴 시각) · V8(레시피 임베딩, vendor) · V9(이메일 인증) · V10(운동 사전) · V11(운동 루틴) · V12(소셜 계정) · V13(알레르기 사전) · V14(운동 기록) · V15(검수 레시피) · V16(검수 레시피 대체 사용) · V17(영수증 일괄 등록 요청) · V18(검수 레시피 양념 수정) · V19(AI 호출 기록) · V20(회원별 체중 이력)
+- **이미 머지된 `V*.sql`은 절대 수정하지 않는다.** 새 마이그레이션은 최신 `develop`과 보류 중인 번호를 확인한 뒤 PL에게 승인받아 추가한다.
 - 같은 날 여러 명이 마이그레이션을 만들면 번호가 겹칠 수 있으니 단톡방에 번호를 먼저 말하고 쓴다
 - 수량은 `NUMERIC(12,3)` + `BigDecimal`, 시각은 `TIMESTAMP(6)` + `LocalDateTime`, enum은 `VARCHAR(20)` + `@Enumerated(EnumType.STRING)`
 
