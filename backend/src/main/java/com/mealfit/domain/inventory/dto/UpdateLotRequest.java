@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import com.mealfit.domain.inventory.entity.StockInSource;
 
 public record UpdateLotRequest(
         @NotNull(message = "변경 작업을 선택해 주세요.") InventoryAction action,
@@ -22,6 +23,11 @@ public record UpdateLotRequest(
         @DecimalMin(value = "0", message = "최소 유지량은 음수일 수 없습니다.")
         @Digits(integer = 9, fraction = 3, message = "최소 유지량은 정수 9자리, 소수 3자리까지 입력해 주세요.") BigDecimal minStockQty,
         @Schema(description = "ADJUST는 로트 메모를 수정하고, DISPOSE는 폐기 이력에 사유를 기록합니다. 빈 문자열로 메모를 지울 수 있습니다.")
-        @Size(max = 255, message = "메모는 255자 이내로 입력해 주세요.") String memo
+        @Size(max = 255, message = "메모는 255자 이내로 입력해 주세요.") String memo,
+        LocalDate stockedOn, Boolean isOpened, LocalDate openedDate, StockInSource stockInSource, @Size(max = 8192) String acceptedExpiryProposalToken
 ) {
+    // 기존 호출부의 생성자 계약을 유지함.
+    public UpdateLotRequest(InventoryAction action, BigDecimal quantity, StorageLocation storageLocation, LocalDate expiryDate, Boolean clearExpiryDate, BigDecimal minStockQty, String memo) {
+        this(action, quantity, storageLocation, expiryDate, clearExpiryDate, minStockQty, memo, null, null, null, null, null);
+    }
 }

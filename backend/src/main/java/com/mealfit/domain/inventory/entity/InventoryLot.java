@@ -61,6 +61,56 @@ public class InventoryLot extends BaseTimeEntity {
     @Column(length = 255)
     private String memo;
 
+    @Column(name = "expiry_source", length = 20)
+    private String expirySource;
+    @Column(name = "predicted_expiry_date")
+    private LocalDate predictedExpiryDate;
+    @Column(name = "expiry_model_version", length = 100)
+    private String expiryModelVersion;
+    @Column(name = "is_opened")
+    private Boolean isOpened;
+    @Column(name = "opened_date")
+    private LocalDate openedDate;
+    @Column(name = "stocked_on")
+    private LocalDate stockedOn;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stock_in_source", nullable = false, length = 20)
+    private StockInSource stockInSource = StockInSource.UNKNOWN;
+    @Column(name = "condition_version", nullable = false)
+    private long conditionVersion;
+    @Column(name = "predicted_condition_version")
+    private Long predictedConditionVersion;
+
+    // 입고 조건을 추정하지 않고 명시된 값만 반영함.
+    public void updateExpiryConditions(LocalDate stocked, Boolean opened, LocalDate openedOn, StockInSource source) {
+        if (stocked != null && !java.util.Objects.equals(stockedOn, stocked)) {
+            stockedOn = stocked; conditionVersion++;
+        }
+        if (opened != null && !java.util.Objects.equals(isOpened, opened)) {
+            isOpened = opened; conditionVersion++;
+            if (!opened) openedDate = null;
+        }
+        if (openedOn != null && !java.util.Objects.equals(openedDate, openedOn)) {
+            openedDate = openedOn; conditionVersion++;
+        }
+        if (source != null && stockInSource != source) { stockInSource = source; conditionVersion++; }
+    }
+
+    // 사용자 기한을 덮어쓰지 않고 수락한 예측만 별도로 저장함.
+    public void acceptExpiryPrediction(LocalDate date, String version) {
+        validateActive();
+        if (expiryDate != null) throw new BusinessException(ErrorCode.EXPIRY_CONFLICT);
+        predictedExpiryDate = date;
+        expiryModelVersion = version;
+        predictedConditionVersion = conditionVersion;
+        expirySource = "PREDICTED";
+    }
+
+    // 조건이 달라진 기존 예측의 재확인 필요 여부를 반환함.
+    public boolean isExpiryReviewRequired() {
+        return predictedExpiryDate != null && !java.util.Objects.equals(predictedConditionVersion, conditionVersion);
+    }
+
     @Builder
     private InventoryLot(Long userId, String ingredientName, BigDecimal quantity, String unit,
                          LocalDate expiryDate, StorageLocation storageLocation, BigDecimal minStockQty, String memo) {
@@ -69,6 +119,7 @@ public class InventoryLot extends BaseTimeEntity {
         this.quantity = quantity;
         this.unit = unit;
         this.expiryDate = expiryDate;
+        this.expirySource = expiryDate == null ? null : "USER";
         this.storageLocation = storageLocation;
         this.minStockQty = minStockQty != null ? minStockQty : BigDecimal.ZERO;
         this.memo = memo;
@@ -86,10 +137,16 @@ public class InventoryLot extends BaseTimeEntity {
             }
         }
         if (storageLocation != null) {
+            if (this.storageLocation != storageLocation) conditionVersion++;
             this.storageLocation = storageLocation;
         }
         if (clearExpiryDate || expiryDate != null) {
             this.expiryDate = clearExpiryDate ? null : expiryDate;
+            this.expirySource = this.expiryDate == null ? null : "USER";
+            this.predictedExpiryDate = null;
+            this.predictedConditionVersion = null;
+            this.expiryModelVersion = null;
+            conditionVersion++;
         }
         if (minStockQty != null) {
             validateQuantity(minStockQty, false);

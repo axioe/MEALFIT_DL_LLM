@@ -1,3 +1,10 @@
+# 출처가 검토된 보관 기준표만 사용하며 ML 모델은 실행하지 않음.
+inventory:
+  expiry:
+    enabled: ${EXPIRY_RULES_ENABLED:true}
+    reference-version: ${EXPIRY_REFERENCE_VERSION:storage-rules-20261202-v2}
+    proposal-secret: ${EXPIRY_PROPOSAL_SECRET:}
+
 spring:
   application:
     name: mealfit

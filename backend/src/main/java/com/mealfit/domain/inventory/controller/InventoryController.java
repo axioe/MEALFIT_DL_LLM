@@ -41,6 +41,8 @@ public class InventoryController {
     @PostMapping("/lots")
     public ResponseEntity<LotResponse> stockIn(@CurrentUserId Long userId,
                                              @Valid @RequestBody StockInRequest request) {
+        if(request.acceptedExpiryProposalToken()!=null) throw new com.mealfit.global.exception.BusinessException(
+                com.mealfit.global.exception.ErrorCode.EXPIRY_INVALID);
         LotResponse response = inventoryService.stockIn(userId, request);
         return ResponseEntity.created(URI.create("/api/v1/inventory/lots/" + response.id())).body(response);
     }
