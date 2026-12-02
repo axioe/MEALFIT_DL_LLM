@@ -18,7 +18,11 @@ export function useStockIn() {
   return useSessionMutation({
     mutationFn: inventoryApi.stockIn,
     retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+    // [대시보드] 재고 입고 후 대시보드 임박 재료 요약도 함께 갱신한다 (QA-22)
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+    ]),
   })
 }
 
@@ -35,7 +39,11 @@ export function useUpdateLot() {
   return useSessionMutation({
     mutationFn: inventoryApi.updateLot,
     retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+    // [대시보드] 재고 입고 후 대시보드 임박 재료 요약도 함께 갱신한다 (QA-22)
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+    ]),
   })
 }
 

@@ -11,6 +11,10 @@ export function useWorkoutWeek(week) {
     if (input.action === 'make') return workoutApi.recommend({ startDate: week })
     if (input.action === 'adjust') return workoutApi.adjustSession(input.routineId, input.date, input.prompt)
     return workoutApi.recordLog(input.body)
-  }, onSettled: () => client.invalidateQueries({ queryKey: queryKeys.workout.all }) })
+    // [대시보드] 운동 루틴 생성·조정·완료 기록 후 대시보드 오늘의 운동 요약도 함께 갱신한다 (QA-32)
+  }, onSettled: () => Promise.all([
+    client.invalidateQueries({ queryKey: queryKeys.workout.all }),
+    client.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
+  ]) })
   return { routine, summary, change }
 }
