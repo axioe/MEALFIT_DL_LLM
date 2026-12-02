@@ -2,11 +2,15 @@ package com.mealfit.domain.ai.service;
 
 import com.mealfit.domain.ai.dto.QuickRecipeModels;
 import com.mealfit.domain.ai.exception.QuickRecipeException;
+import com.mealfit.domain.inventory.entity.ExpirationStatus;
 import com.mealfit.domain.inventory.entity.InventoryLot;
 import com.mealfit.domain.inventory.repository.InventoryLotRepository;
 import com.mealfit.domain.inventory.entity.LotStatus;
+import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
+import com.mealfit.domain.mealplan.entity.MealType;
 import com.mealfit.domain.mealplan.model.IngredientRestriction;
 import com.mealfit.domain.mealplan.model.UserDietProfile;
+import com.mealfit.domain.mealplan.service.ReferenceRecipeRetriever;
 import com.mealfit.domain.mealplan.service.UserDietProfileProvider;
 import jakarta.validation.Validator;
 import java.net.SocketTimeoutException;
@@ -17,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResourceAccessException;
@@ -31,11 +36,21 @@ public class QuickRecipeService {
     private final ObjectProvider<UserDietProfileProvider> profiles;
     private final Validator validator;
     private final AiUsageService usage;
+    private final ReferenceRecipeRetriever references;
 
+    @Autowired
     public QuickRecipeService(@Qualifier("aiRestClient") RestClient ai, InventoryLotRepository inventory,
-                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage) {
-        this.usage = usage;
+                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage,
+                              ReferenceRecipeRetriever references) {
         this.ai = ai; this.inventory = inventory; this.profiles = profiles; this.validator = validator;
+        this.usage = usage;
+        this.references = references;
+    }
+
+    /** 참고 레시피(RAG) 없이 쓰는 생성자 (단위 테스트용) */
+    public QuickRecipeService(RestClient ai, InventoryLotRepository inventory,
+                              ObjectProvider<UserDietProfileProvider> profiles, Validator validator, AiUsageService usage) {
+        this(ai, inventory, profiles, validator, usage, null);
     }
 
     public QuickRecipeModels.Response recommend(Long userId, QuickRecipeModels.Request request) {
@@ -56,9 +71,17 @@ public class QuickRecipeService {
         List<String> names = lots.stream().filter(lot -> selected.contains(lot.getId())).map(lot -> lot.getIngredientName().strip()).distinct().toList();
         if (!IngredientRestriction.violations(names, profile.restrictedIngredients()).isEmpty())
             throw new QuickRecipeException(400, "QUICK_AI_001", "알레르기·제외 조건에 해당하는 재료는 선택할 수 없습니다.");
+        // RAG 1단계: 선택한 재료를 쓰고 시간 안에 끝나는 안전한 검수 레시피를 참고 자료로 함께 보낸다
+        List<ReferenceRecipe> referenceRecipes = references == null ? List.of() : references.retrieve(
+                List.of(MealType.BREAKFAST, MealType.LUNCH), profile.restrictedIngredients(),
+                lots.stream().map(InventoryLot::getIngredientName).toList(),
+                lots.stream().filter(lot -> lot.expirationStatus(today) == ExpirationStatus.TODAY || lot.expirationStatus(today) == ExpirationStatus.IMMINENT)
+                        .map(InventoryLot::getIngredientName).toList(),
+                names, request.maxCookingMinutes(), false);
         var body = new QuickRecipeModels.AiRequest(lots.stream().map(lot -> new QuickRecipeModels.Stock(
                 lot.getIngredientName().strip(), lot.getQuantity(), lot.getUnit(), lot.getExpiryDate())).toList(), names,
-                request.maxCookingMinutes(), request.recommendationCount(), profile.goal(), profile.allergies(), profile.excludedIngredients());
+                request.maxCookingMinutes(), request.recommendationCount(), profile.goal(), profile.allergies(), profile.excludedIngredients(),
+                referenceRecipes);
         var ticket = usage.reserve(userId, "QUICK_RECIPE");
         boolean accepted = false;
         try {
