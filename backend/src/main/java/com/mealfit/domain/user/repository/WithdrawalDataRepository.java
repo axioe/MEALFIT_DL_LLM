@@ -14,6 +14,8 @@ public class WithdrawalDataRepository {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteByUserId(Long userId) {
+        jdbc.update("delete from weight_records where user_id = ?", userId);
+        jdbc.update("delete from ai_inference_logs where user_id = ?", userId);
         jdbc.update("delete from workout_logs where user_id = ?", userId);
         jdbc.update("delete from workout_sessions where user_id = ?", userId);
         jdbc.update("delete from workout_routines where user_id = ?", userId);

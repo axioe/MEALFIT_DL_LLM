@@ -5,6 +5,7 @@ import com.mealfit.domain.mealplan.entity.MealType;
 import com.mealfit.domain.mealplan.model.UserDietProfile;
 import com.mealfit.domain.mealplan.service.UserDietProfileProvider;
 import com.mealfit.support.TestJwt;
+import com.mealfit.support.TestUserFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -58,6 +60,9 @@ class MealPlanAiFallbackTest {
 
     @Autowired
     private RecipeRepository recipeRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @MockitoBean
     private MealPlanAiClient aiClient;
@@ -104,6 +109,22 @@ class MealPlanAiFallbackTest {
                 .andExpect(jsonPath("$.mealPlans.length()").value(3))
                 .andExpect(jsonPath("$.mealPlans[*].recipe.source").value(org.hamcrest.Matchers.everyItem(
                         org.hamcrest.Matchers.is("LOCAL_FALLBACK"))));
+    }
+
+    @Test
+    void 기본_설정에서_하루_추천과_한_끼_재추천을_모두_호출하고_구분해_기록한다() throws Exception {
+        long userId = 90106L;
+        TestUserFixture.create(jdbc, userId);
+        String body = mockMvc.perform(post("/api/v1/meal-plans/recommend").with(TestJwt.user(userId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"planDate\":\"" + DATE + "\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long mealId = objectMapper.readTree(body).get("mealPlans").get(0).get("id").asLong();
+        mockMvc.perform(post("/api/v1/meal-plans/{id}/regenerate", mealId).with(TestJwt.user(userId)))
+                .andExpect(status().is2xxSuccessful());
+        verify(aiClient, org.mockito.Mockito.times(2)).recommend(any());
+        assertThat(jdbc.queryForList("select operation from ai_inference_logs where user_id = ? and outcome = 'FAILED'",
+                String.class, userId)).containsExactlyInAnyOrder("MEAL_PLAN", "MEAL_REGENERATE");
     }
 
     @Test

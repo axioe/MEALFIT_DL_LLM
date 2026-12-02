@@ -108,6 +108,8 @@ mealfit:
   ai:
     # Python AI 서비스(Flask + 자체 LLM(Ollama)). LLM 주소·모델은 ai-service 쪽 설정(LLM_BASE_URL·LLM_MODEL)
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    # 한국 날짜 기준. 비워 두면 호출 이력만 기록하고 횟수 제한은 적용하지 않는다.
+    daily-generation-limit: ${AI_DAILY_GENERATION_LIMIT:}
     connect-timeout: 3s
     # CPU 시연에서 LLM을 기다리려면 AI_READ_TIMEOUT과 ai-service LLM_TIMEOUT_SECONDS를 함께 늘린다 (LLM 쪽을 더 짧게)
     read-timeout: ${AI_READ_TIMEOUT:20s}

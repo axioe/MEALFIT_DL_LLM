@@ -7,6 +7,7 @@ import com.mealfit.domain.inventory.entity.InventoryLot;
 import com.mealfit.domain.inventory.repository.InventoryLotRepository;
 import com.mealfit.domain.inventory.entity.LotStatus;
 import com.mealfit.domain.mealplan.dto.AiMealPlanRequest;
+import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
 import com.mealfit.domain.mealplan.dto.AiMealSuggestion;
 import com.mealfit.domain.mealplan.dto.MealPlanConfirmResponse;
 import com.mealfit.domain.mealplan.dto.MealPlanRecommendRequest;
@@ -34,7 +35,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -65,6 +66,7 @@ public class MealPlanService {
     private final RecipeRepository recipeRepository;
     private final InventoryLotRepository inventoryLotRepository;
     private final FallbackRecipeSelector fallbackRecipeSelector;
+    private final ReferenceRecipeRetriever referenceRecipeRetriever;
     private final ObjectProvider<UserDietProfileProvider> profileProvider;
     private final ShoppingListService shoppingListService;
     private final CookingEventRepository cookingEventRepository;
@@ -110,11 +112,11 @@ public class MealPlanService {
      * 그 날짜의 식단을 잠가서, 재추천이 동시에 들어와도 살아 있는 초안이 끼니마다 하나만 남게 한다 (D06).
      * 준비 이후 상태가 바뀌었을 수 있으므로 잠근 뒤 대상 끼니를 다시 계산한다.
      *
-     * @param aiSuggestions 트랜잭션 밖에서 받은 AI 제안 (없으면 로컬 대체)
+     * @param aiResult 트랜잭션 밖에서 받은 AI 제안과 한도 도달 여부
      */
     @Transactional
     public MealPlanRecommendResponse saveRecommendation(Long userId, MealPlanRecommendRequest request,
-                                                        Map<MealType, AiMealSuggestion> aiSuggestions) {
+                                                        MealPlanRecommender.AiResult aiResult) {
         LocalDate planDate = request.planDate();
         List<MealPlan> existing = lockDate(userId, planDate);
         List<MealPlan> confirmed = existing.stream()
@@ -133,7 +135,7 @@ public class MealPlanService {
         drafts.forEach(MealPlan::cancel);
 
         List<MealPlan> created = generate(userId, planDate, targets, request.servingsOrDefault(), confirmed,
-                previousNames, aiSuggestions);
+                previousNames, aiResult);
         List<MealPlanResponse> mealPlans = new ArrayList<>();
         confirmed.forEach(plan -> mealPlans.add(toResponse(plan)));
         created.forEach(plan -> mealPlans.add(MealPlanResponse.from(plan)));
@@ -155,7 +157,7 @@ public class MealPlanService {
     /** 한 끼 재추천 2단계: 저장. 잠근 뒤 초안인지 다시 확인하고, 같은 날 다른 끼니는 바꾸지 않는다. */
     @Transactional
     public MealPlanResponse saveRegeneration(Long userId, Long mealPlanId,
-                                             Map<MealType, AiMealSuggestion> aiSuggestions) {
+                                             MealPlanRecommender.AiResult aiResult) {
         MealPlan plan = lockPlan(userId, mealPlanId);
         if (plan.getStatus() != MealPlanStatus.DRAFT) {
             throw new BusinessException(ErrorCode.MEAL_PLAN_NOT_DRAFT);
@@ -164,7 +166,7 @@ public class MealPlanService {
         plan.cancel();
 
         List<MealPlan> created = generate(userId, plan.getPlanDate(), List.of(plan.getMealType()),
-                plan.getServings(), others, Set.of(plan.getRecipe().getName()), aiSuggestions);
+                plan.getServings(), others, Set.of(plan.getRecipe().getName()), aiResult);
         return MealPlanResponse.from(created.get(0));
     }
 
@@ -313,26 +315,35 @@ public class MealPlanService {
                                   List<MealPlan> keptPlans) {
         LocalDate basis = basisDate(planDate);
         UserDietProfile profile = profileOf(userId);
+        List<InventoryLot> lots = availableLots(userId, basis);
+        // RAG 1단계: 보유·임박 재료와 겹치는 안전한 검수 레시피를 참고 자료로 함께 보낸다
+        List<ReferenceRecipe> references = referenceRecipeRetriever.retrieve(targets, profile.restrictedIngredients(),
+                lots.stream().map(InventoryLot::getIngredientName).toList(),
+                lots.stream().filter(lot -> {
+                    ExpirationStatus status = lot.expirationStatus(basis);
+                    return status == ExpirationStatus.TODAY || status == ExpirationStatus.IMMINENT;
+                }).map(InventoryLot::getIngredientName).toList(),
+                List.of(), profile.cookTimeMin(), true);
         AiMealPlanRequest aiRequest = new AiMealPlanRequest(planDate, targets, servings,
                 profile.goal(), profile.cookTimeMin(), profile.mealBudget(),
                 profile.allergies(), profile.excludedIngredients(),
-                availableLots(userId, basis).stream()
+                lots.stream()
                         .map(lot -> new AiMealPlanRequest.InventoryItem(lot.getIngredientName(), lot.getQuantity(),
                                 lot.getUnit(), lot.getExpiryDate(), lot.expirationStatus(basis)))
                         .toList(),
                 keptPlans.stream().map(plan -> plan.getRecipe().getName()).toList(),
-                recentRecipeNames(userId, planDate));
+                recentRecipeNames(userId, planDate), references);
         return new AiPreparation(aiRequest, profile.restrictedIngredients());
     }
 
     /**
      * @param keptPlans     같은 날 그대로 두는 끼니 (메뉴가 겹치지 않게 한다)
      * @param previousNames 직전 초안 메뉴명 (가능하면 다른 메뉴를 고른다)
-     * @param aiSuggestions 트랜잭션 밖에서 받은 AI 제안. 준비 이후 프로필이 바뀌었을 수 있어 제한 재료를 다시 검사한다.
+     * @param aiResult 호출 결과. 준비 이후 프로필이 바뀌었을 수 있어 제한 재료를 다시 검사한다.
      */
     private List<MealPlan> generate(Long userId, LocalDate planDate, List<MealType> targets, int servings,
                                     List<MealPlan> keptPlans, Set<String> previousNames,
-                                    Map<MealType, AiMealSuggestion> aiSuggestions) {
+                                    MealPlanRecommender.AiResult aiResult) {
         LocalDate basis = basisDate(planDate);
         UserDietProfile profile = profileOf(userId);
         List<InventoryLot> availableLots = availableLots(userId, basis);
@@ -342,7 +353,7 @@ public class MealPlanService {
         Set<String> usedNames = new HashSet<>(keptNames);
         List<MealPlan> created = new ArrayList<>();
         for (MealType mealType : targets) {
-            AiMealSuggestion suggestion = aiSuggestions.get(mealType);
+            AiMealSuggestion suggestion = aiResult.suggestions().get(mealType);
             if (suggestion != null
                     && AiSuggestionValidator.validate(suggestion, profile.restrictedIngredients()).isPresent()) {
                 suggestion = null;
@@ -358,7 +369,7 @@ public class MealPlanService {
                         .select(mealType, profile, availableLots, usedNames, previousNames, recentNames, basis)
                         .orElseThrow(() -> new BusinessException(ErrorCode.MEAL_PLAN_NO_CANDIDATE));
                 recipe = selection.recipe();
-                reason = selection.reason();
+                reason = (aiResult.limitReached() ? "오늘의 AI 생성 한도에 도달해 검수 레시피를 추천합니다. " : "") + selection.reason();
             }
             usedNames.add(recipe.getName());
             created.add(mealPlanRepository.save(MealPlan.builder()

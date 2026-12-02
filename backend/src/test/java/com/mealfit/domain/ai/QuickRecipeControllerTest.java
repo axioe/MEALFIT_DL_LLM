@@ -62,7 +62,8 @@ class QuickRecipeControllerTest {
                 java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build());
         factory.setReadTimeout(java.time.Duration.ofSeconds(20));
         var client = org.springframework.web.client.RestClient.builder().baseUrl(System.getenv("MEALFIT_LIVE_AI_URL")).requestFactory(factory).build();
-        var bridge = new QuickRecipeService(client, inventory, profiles, jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator());
+        var bridge = new QuickRecipeService(client, inventory, profiles, jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator(),
+                mock(com.mealfit.domain.ai.service.AiUsageService.class));
         when(service.recommend(eq(7L), any())).thenAnswer(call -> bridge.recommend(call.getArgument(0), call.getArgument(1)));
         var result = mvc.perform(post("/api/v1/quick-recipes/recommend").with(TestJwt.user(7L)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"selectedLotIds\":[1],\"maxCookingMinutes\":15,\"recommendationCount\":3}"))

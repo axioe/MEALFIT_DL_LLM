@@ -4,11 +4,12 @@ import {
   ArrowRight,
   CircleCheck,
   Clock,
+  Dumbbell,
   Flame,
   RefreshCw,
   Scale,
   ShoppingCart,
-  SkipForward,
+
   Sparkles,
   TriangleAlert,
   UtensilsCrossed,
@@ -16,14 +17,17 @@ import {
 } from 'lucide-react'
 import { getErrorMessage } from '@/api/client'
 import { HomeDinner } from '@/components/dashboard/HomeDinner'
-import { useCoaching, useDashboard, useRecordIntake, useWeightSummary } from '@/hooks/useDashboard'
+import { useCoaching, useDashboard, useRecordIntake } from '@/hooks/useDashboard'
+import { useWeightRecords } from '@/hooks/useWeightRecords'
 import { ConditionCheckDialog } from '@/components/dashboard/ConditionCheckDialog'
 import { Spinner } from '@/components/common/Spinner'
 import { ExpirationBadge, MealPlanStatusBadge, RecipeSourceBadge } from '@/components/common/StatusBadge'
 import { today } from '@/lib/date'
-import { INTAKE_STATUS, MEAL_PLAN_STATUS, MEAL_TYPE } from '@/lib/enums'
+import { MEAL_PLAN_STATUS, MEAL_TYPE } from '@/lib/enums'
+import { IntakeButtons } from '@/components/dashboard/IntakeButtons'
 import { formatQuantity } from '@/lib/format'
-import { INTAKE_STATUS_LABEL, MEAL_TYPE_LABEL, STORAGE_LABEL } from '@/lib/labels'
+import { MEAL_TYPE_LABEL, STORAGE_LABEL } from '@/lib/labels'
+import { summarizeWorkoutCard, WORKOUT_DAY_STATE } from '@/models/dashboard'
 
 const MEAL_ORDER = [MEAL_TYPE.BREAKFAST, MEAL_TYPE.LUNCH, MEAL_TYPE.DINNER]
 const PREVIEW_LIMIT = 5
@@ -188,36 +192,7 @@ function AiCoachingCard() {
 
 /* ───────────── 인사 배너 ───────────── */
 
-function IntakeButtons({ meal, recordIntake }) {
-  const isSaving = recordIntake.isPending && recordIntake.variables?.mealPlanId === meal.id
-  const options = [
-    { status: INTAKE_STATUS.EATEN, icon: CircleCheck, selected: 'border-emerald-500 bg-emerald-50 text-emerald-800' },
-    { status: INTAKE_STATUS.SKIPPED, icon: SkipForward, selected: 'border-gray-400 bg-gray-100 text-gray-700' },
-  ]
 
-  return (
-    <div role="group" aria-label={`${MEAL_TYPE_LABEL[meal.mealType]} 섭취 기록`} className="grid grid-cols-2 gap-2">
-      {options.map(({ status, icon: Icon, selected }) => {
-        const isSelected = meal.intakeStatus === status
-        return (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={isSelected}
-            disabled={isSaving || isSelected}
-            onClick={() => recordIntake.mutate({ mealPlanId: meal.id, intakeStatus: status })}
-            className={`flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 px-2 text-xs font-semibold transition disabled:cursor-default ${
-              isSelected ? selected : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
-            }`}
-          >
-            <Icon aria-hidden="true" className="h-4 w-4" />
-            {isSaving && recordIntake.variables?.intakeStatus === status ? '저장 중...' : INTAKE_STATUS_LABEL[status]}
-          </button>
-        )
-      })}
-    </div>
-  )
-}
 
 function MealRow({ mealType, meal, recordIntake }) {
   if (!meal) {
@@ -321,6 +296,54 @@ function TodayMealsCard({ dashboard }) {
 
 /* ───────────── 오늘의 맞춤 운동 ───────────── */
 
+// [대시보드] 오늘의 운동 요약 카드 — 세션 있음 / 휴식일 / 루틴 없음 3상태 표시 (FR-DASH-04, QA-32)
+function TodayWorkoutCard({ workout }) {
+  const view = summarizeWorkoutCard(workout.data)
+  return (
+    <section className="card space-y-4">
+      <CardHeader icon={Dumbbell} title="오늘의 운동" to="/workout" linkLabel="운동 화면" />
+      {workout.isPending ? (
+        <CardLoading />
+      ) : workout.isError ? (
+        <CardError error={workout.error} onRetry={() => workout.refetch()} />
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`mf-status ${view.startBlocked ? 'warn' : ''}`}>{view.badge}</span>
+            {view.weeklyLabel && <span className="text-xs text-gray-500">{view.weeklyLabel}</span>}
+          </div>
+          <div>
+            <h4 className="text-base font-bold text-gray-900">{view.title}</h4>
+            <p className="mt-1 text-sm text-gray-600">{view.description}</p>
+          </div>
+          {view.state === WORKOUT_DAY_STATE.SESSION && view.mainExerciseNames?.length > 0 && (
+            <p className="rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700">
+              본운동 · {view.mainExerciseNames.slice(0, 4).join(' · ')}
+              {view.mainExerciseNames.length > 4 ? ` 외 ${view.mainExerciseNames.length - 4}개` : ''}
+            </p>
+          )}
+          {view.adjustNote && (
+            <p className="rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-800">{view.adjustNote}</p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            {view.logLabel ? (
+              <span className="text-xs font-semibold text-emerald-700">오늘 기록 · {view.logLabel}</span>
+            ) : (
+              <span className="text-xs text-gray-500">
+                {view.state === WORKOUT_DAY_STATE.SESSION ? '운동 화면에서 기록·조정할 수 있어요.' : ''}
+              </span>
+            )}
+            <Link className="btn-secondary min-h-11 text-xs" to={view.ctaTo}>
+              {view.ctaLabel}
+              <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function ExpiringLotsCard({ dashboard }) {
   const lots = dashboard.data?.expiringLots ?? []
   return (
@@ -381,13 +404,16 @@ function ShortagesCard({ dashboard }) {
 }
 
 function WeightCard() {
-  const { data: weight, isPending } = useWeightSummary()
+  const weight = useWeightRecords()
+  const { isPending } = weight
   return (
     <section className="card space-y-3 border-sage bg-sage-light/40">
       <CardHeader icon={Scale} title="체중 추이" to="/weight" linkLabel="기록하기" />
       {isPending ? (
         <CardLoading />
-      ) : !weight ? (
+      ) : weight.error ? (
+        <CardError error={weight.error} onRetry={weight.refetch} />
+      ) : weight.currentKg == null ? (
         <EmptyText>아직 체중 기록이 없어요.</EmptyText>
       ) : (
         <>
@@ -418,26 +444,27 @@ export function DashboardPage() {
   const dashboard = useDashboard(date)
 
   const [showExtras, setShowExtras] = useState(false)
-  const { plans, fridge } = dashboard
-  const todaysPlans = plans.data?.mealPlans ?? []
+  const { summary, fridge } = dashboard
+  const todaysPlans = summary.data?.meals ?? []
   const dinner = todaysPlans.find(plan => plan.mealType === MEAL_TYPE.DINNER)
-  const first = plans.isSuccess && fridge.isSuccess && todaysPlans.length === 0 && fridge.data.groups.length === 0
+  const first = summary.isSuccess && fridge.isSuccess && todaysPlans.length === 0 && fridge.data.groups.length === 0
   const soon = dashboard.inventory.data?.expiringLots.find(lot => lot.expirationStatus !== 'EXPIRED')
   return <div className="mf-stack">
     <header className="mf-heading mb-0"><div><h1>오늘의 밀핏</h1><p>저녁 메뉴부터 재료 준비까지 한곳에서 확인하세요.</p></div>{!first && <Link className="btn-secondary" to="/recommend?mode=quick">15분 요리 찾기</Link>}</header>
-    {plans.isPending || fridge.isPending ? <div className="card"><CardLoading /></div> : plans.isError || fridge.isError ?
-      <div className="card"><CardError error={plans.error ?? fridge.error} onRetry={() => Promise.all([plans.refetch(), fridge.refetch()])} /></div> :
-      <HomeDinner date={date} dinner={dinner} inventory={fridge.data} first={first} busy={plans.isFetching || fridge.isFetching} />}
+    {summary.isPending || fridge.isPending ? <div className="card"><CardLoading /></div> : summary.isError || fridge.isError ?
+      <div className="card"><CardError error={summary.error ?? fridge.error} onRetry={() => Promise.all([summary.refetch(), fridge.refetch()])} /></div> :
+      <HomeDinner date={date} dinner={dinner} inventory={fridge.data} first={first} busy={summary.isFetching || fridge.isFetching} />}
     <div className={first ? "mf-home-first" : "mf-two"}><div className="mf-stack">
       {first ? <section className="card mf-stack"><h2 className="mf-section-title">식단 설정</h2><p className="mf-copy">알레르기와 피하고 싶은 재료를 등록해 두세요.</p><Link className="btn-secondary justify-self-start" to="/mypage?tab=allergies">식단 조건 설정</Link></section> : <TodayMealsCard dashboard={dashboard.meals} />}
-      <section className="card mf-result"><div><span className="mf-status">이번 주 운동</span><h3>오늘 할 운동</h3><p className="mf-copy text-sm">운동 시간과 부위를 확인하고 조정하세요.</p></div><Link className="btn-secondary" to="/workout">내 루틴 보기</Link></section>
+      <TodayWorkoutCard workout={dashboard.workout} />
     </div><div className="mf-stack">
       {soon && <section className="card mf-stack mf-expiry"><span className="mf-status warn">먼저 쓸 재료</span><h2 className="mf-section-title">{soon.ingredientName} · {formatQuantity(soon.quantity, soon.unit)}</h2><p>소비기한 {soon.expiryDate}</p><Link className="btn-secondary justify-self-start" to={'/recommend?mode=quick&ingredient=' + encodeURIComponent(soon.ingredientName)}>이 재료로 요리 찾기</Link></section>}
       {!first && <><ShortagesCard dashboard={dashboard.shopping} /><ExpiringLotsCard dashboard={dashboard.inventory} /></>}
     </div></div>
+    <WeightCard />
     <details className="card mf-health-summary" onToggle={event => setShowExtras(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-bold text-forest">컨디션 코칭과 체중 요약 예시</summary>
-      {showExtras && <div className="mt-4 grid gap-4 lg:grid-cols-2"><AiCoachingCard /><WeightCard /></div>}
+      <summary className="cursor-pointer font-bold text-forest">컨디션 코칭 예시</summary>
+      {showExtras && <div className="mt-4"><AiCoachingCard /></div>}
     </details>
   </div>
 }

@@ -17,3 +17,10 @@ Thumbs.db
 
 # MEALFIT-49 로컬 검증·개발 서버 로그
 /outputs/mealfit-49-guideline-check/
+
+# PowerPoint 발표 자료와 슬라이드 쇼는 로컬에 보관
+*.[pP][pP][tT]
+*.[pP][pP][tT][xXmM]
+*.[pP][pP][sS]
+*.[pP][pP][sS][xXmM]
+*.[pP][oO][tT][xXmM]

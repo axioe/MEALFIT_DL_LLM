@@ -5,7 +5,9 @@ export const CHART = { width: 600, height: 220, paddingX: 40, paddingY: 30 }
 export function buildWeightChart(records, targetWeight) {
   const { width, height, paddingX, paddingY } = CHART
   const sortedRecords = [...records].sort((a, b) => a.date.localeCompare(b.date))
-  const allWeights = [...sortedRecords.map((r) => r.weight), targetWeight]
+  const allWeights = sortedRecords.map((r) => r.weight)
+  if (targetWeight != null) allWeights.push(targetWeight)
+  if (!allWeights.length) allWeights.push(30)
   const minW = Math.max(30, Math.min(...allWeights) - 2)
   const maxW = Math.max(...allWeights) + 2
   const getX = (idx, total) => (total <= 1 ? width / 2 : paddingX + (idx / (total - 1)) * (width - paddingX * 2))
@@ -18,6 +20,6 @@ export function buildWeightChart(records, targetWeight) {
     getX,
     getY,
     polylinePoints: sortedRecords.map((r, i) => `${getX(i, sortedRecords.length)},${getY(r.weight)}`).join(' '),
-    targetLineY: getY(targetWeight),
+    targetLineY: targetWeight == null ? null : getY(targetWeight),
   }
 }

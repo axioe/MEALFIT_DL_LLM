@@ -36,8 +36,31 @@ def names(value, field):
     return list(dict.fromkeys(text(item, field, 100) for item in value))
 
 
+def reference_recipes(value, field='referenceRecipes'):
+    """RAG 참고 레시피(Spring이 알레르기·제외 재료를 걸러 낸 검수 레시피). 없으면 빈 목록."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 3:
+        invalid('참고 레시피 형식을 확인해 주세요.', field)
+    result = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {'name', 'cookTimeMin', 'ingredients', 'steps'}:
+            invalid('참고 레시피 형식을 확인해 주세요.', field)
+        ingredients, steps = item.get('ingredients'), item.get('steps', [])
+        if not isinstance(ingredients, list) or not 1 <= len(ingredients) <= 20 or not isinstance(steps, list) or len(steps) > 4:
+            invalid('참고 레시피 형식을 확인해 주세요.', field)
+        minutes = item.get('cookTimeMin')
+        if minutes is not None and (type(minutes) is not int or not 1 <= minutes <= 300):
+            invalid('참고 레시피 형식을 확인해 주세요.', field)
+        result.append({'name': text(item.get('name'), field, 100), 'cookTimeMin': minutes,
+                       'ingredients': [text(x, field, 100) for x in ingredients],
+                       'steps': [text(x, field, 200) for x in steps]})
+    return result
+
+
 def validate_request(body, today):
-    allowed = {'ingredients', 'selectedIngredients', 'maxCookingMinutes', 'recommendationCount', 'userGoal', 'allergies', 'excludedIngredients'}
+    allowed = {'ingredients', 'selectedIngredients', 'maxCookingMinutes', 'recommendationCount', 'userGoal', 'allergies', 'excludedIngredients',
+               'referenceRecipes'}
     if not isinstance(body, dict) or set(body) - allowed:
         invalid('요청 필드를 확인해 주세요.', 'body')
     ingredients = body.get('ingredients')
@@ -75,4 +98,5 @@ def validate_request(body, today):
     return {'ingredients': usable, 'selectedIngredients': selected, 'maxCookingMinutes': minutes, 'recommendationCount': count,
             'userGoal': None if goal is None else text(goal, 'userGoal', 100),
             'allergies': names(body.get('allergies', []), 'allergies'),
-            'excludedIngredients': names(body.get('excludedIngredients', []), 'excludedIngredients'), 'asOfDate': today.isoformat()}
+            'excludedIngredients': names(body.get('excludedIngredients', []), 'excludedIngredients'), 'asOfDate': today.isoformat(),
+            'referenceRecipes': reference_recipes(body.get('referenceRecipes'))}
