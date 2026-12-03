@@ -36,6 +36,8 @@ class RecipeEmbeddingPostgresTest {
     private RecipeEmbeddingRepository repository;
     @Autowired
     private RecipeEmbeddingSource source;
+    @Autowired
+    private com.mealfit.domain.recipe.embedding.RecipeSearchProperties properties;
 
     private static float[] unit(int axis) {
         float[] vector = new float[RecipeEmbeddingClient.DIMENSION];
@@ -68,5 +70,19 @@ class RecipeEmbeddingPostgresTest {
                 "select recipe_id from recipe_embeddings order by embedding <=> cast(? as vector) limit 1",
                 Long.class, "[" + "1," + "0,".repeat(RecipeEmbeddingClient.DIMENSION - 2) + "0]");
         assertThat(nearest).isEqualTo(ids.get(0));
+    }
+
+    @Test
+    void 검색_질의는_공용_레시피_안에서_가까운_순서로_ID를_돌려준다() {
+        var ids = jdbc.queryForList("select id from recipes where user_id is null order by id limit 2", Long.class);
+        repository.upsert(ids.get(0), properties.modelVersion(), "a".repeat(64), unit(0));
+        repository.upsert(ids.get(1), properties.modelVersion(), "a".repeat(64), unit(1));
+        var searcher = new com.mealfit.domain.recipe.embedding.PgvectorRecipeSearcher(jdbc,
+                new RecipeEmbeddingClient() {
+                    @Override public EmbeddingBatch embed(java.util.List<String> texts) { throw new UnsupportedOperationException(); }
+                    @Override public float[] embedQuery(String text) { return unit(1); }
+                }, properties);
+        // 다른 모델 버전으로 저장된 행은 검색에서 빠지는지도 함께 본다
+        assertThat(searcher.similarRecipeIds("재료: 두부")).containsExactly(ids.get(1), ids.get(0));
     }
 }

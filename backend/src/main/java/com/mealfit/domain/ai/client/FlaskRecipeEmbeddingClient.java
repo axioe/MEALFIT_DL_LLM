@@ -1,9 +1,14 @@
 package com.mealfit.domain.ai.client;
 
 import com.mealfit.domain.recipe.embedding.RecipeEmbeddingClient;
+import com.mealfit.domain.recipe.embedding.RecipeSearchProperties;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -18,13 +23,32 @@ public class FlaskRecipeEmbeddingClient implements RecipeEmbeddingClient {
     }
 
     private final RestClient ai;
+    /** 사용자 요청 중 질의 임베딩용: 연결 1초·읽기 queryTimeout */
+    private final RestClient queryAi;
 
-    public FlaskRecipeEmbeddingClient(@Qualifier("aiRestClient") RestClient ai) {
+    @Autowired
+    public FlaskRecipeEmbeddingClient(@Qualifier("aiRestClient") RestClient ai, RecipeSearchProperties properties) {
+        this(ai, ai.mutate().requestFactory(ClientHttpRequestFactoryBuilder.detect().build(
+                ClientHttpRequestFactorySettings.defaults().withConnectTimeout(Duration.ofSeconds(1))
+                        .withReadTimeout(properties.queryTimeout()))).build());
+    }
+
+    public FlaskRecipeEmbeddingClient(RestClient ai, RestClient queryAi) {
         this.ai = ai;
+        this.queryAi = queryAi;
     }
 
     @Override
     public EmbeddingBatch embed(List<String> texts) {
+        return embed(ai, texts);
+    }
+
+    @Override
+    public float[] embedQuery(String text) {
+        return embed(queryAi, List.of(text)).vectors().get(0);
+    }
+
+    private static EmbeddingBatch embed(RestClient ai, List<String> texts) {
         EmbeddingResponse response;
         try {
             response = ai.post().uri("/ai/embeddings").body(Map.of("texts", texts)).retrieve().body(EmbeddingResponse.class);

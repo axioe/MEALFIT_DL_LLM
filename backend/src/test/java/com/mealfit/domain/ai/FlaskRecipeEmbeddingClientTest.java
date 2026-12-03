@@ -24,13 +24,16 @@ import org.springframework.web.client.RestClient;
 class FlaskRecipeEmbeddingClientTest {
 
     private MockRestServiceServer server;
+    private MockRestServiceServer queryServer;
     private FlaskRecipeEmbeddingClient client;
 
     @BeforeEach
     void setUp() {
         RestClient.Builder builder = RestClient.builder().baseUrl("http://ai.test");
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new FlaskRecipeEmbeddingClient(builder.build());
+        RestClient.Builder queryBuilder = RestClient.builder().baseUrl("http://ai.test");
+        queryServer = MockRestServiceServer.bindTo(queryBuilder).build();
+        client = new FlaskRecipeEmbeddingClient(builder.build(), queryBuilder.build());
     }
 
     private static String vector(int size) {
@@ -48,6 +51,15 @@ class FlaskRecipeEmbeddingClientTest {
         assertThat(batch.vectors()).hasSize(1);
         assertThat(batch.vectors().get(0)).hasSize(1024).startsWith(0.5f);
         server.verify();
+    }
+
+    @Test
+    void 질의_임베딩은_짧은_제한_시간의_별도_클라이언트로_보낸다() {
+        queryServer.expect(requestTo("http://ai.test/ai/embeddings"))
+                .andRespond(withSuccess("{\"model\":\"bge-m3\",\"embeddings\":[" + vector(1024) + "]}", MediaType.APPLICATION_JSON));
+        assertThat(client.embedQuery("재료: 두부")).hasSize(1024);
+        queryServer.verify();
+        server.verify(); // 일반 클라이언트로는 아무 요청도 가지 않았다
     }
 
     @Test

@@ -10,6 +10,11 @@ public interface RecipeEmbeddingClient {
     /** @throws IllegalStateException 모델을 쓸 수 없거나(503) 응답이 올바르지 않을 때 */
     EmbeddingBatch embed(List<String> texts);
 
+    /** 질의 1건 임베딩. 사용자 요청 중에 부르므로 구현은 짧은 제한 시간을 쓴다. 기본 구현은 일반 임베딩과 같다. */
+    default float[] embedQuery(String text) {
+        return embed(List.of(text)).vectors().get(0);
+    }
+
     record EmbeddingBatch(String model, List<float[]> vectors) {
     }
 }

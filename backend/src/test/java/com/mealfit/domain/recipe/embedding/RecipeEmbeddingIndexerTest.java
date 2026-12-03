@@ -33,7 +33,7 @@ class RecipeEmbeddingIndexerTest {
     @BeforeEach
     void setUp() {
         indexer = new RecipeEmbeddingIndexer(source, repository, client,
-                new RecipeSearchProperties(true, "bge-m3", 2, Duration.ofMinutes(1), Duration.ofMinutes(30)));
+                new RecipeSearchProperties(true, "bge-m3", 2, Duration.ofMinutes(1), Duration.ofMinutes(30), 60, Duration.ofSeconds(2), Duration.ofSeconds(60)));
     }
 
     private static Document doc(long id, String hash) {
