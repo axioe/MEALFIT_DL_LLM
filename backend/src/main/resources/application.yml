@@ -122,6 +122,11 @@ mealfit:
     read-timeout: ${AI_READ_TIMEOUT:20s}
 
 ai:
+  recipe-search:
+    # 레시피 검색(LLM-02, RAG 2단계). 기본 꺼짐 — 켜면 ai-service(팀 GPU PC의 bge-m3)로 레시피를 임베딩해 pgvector에 저장한다
+    enabled: ${AI_RECIPE_SEARCH_ENABLED:false}
+    # ai-service EMBEDDING_MODEL_VERSION과 같아야 한다. 바꾸면 전체를 다시 임베딩한다
+    model-version: ${AI_EMBEDDING_MODEL_VERSION:bge-m3}
   pose:
     # 운동 자세 판별(FR-WORK-05). 기본 꺼짐 — 운영에서 켤 시점은 PL이 정한다 (AI_POSE_ENABLED=true)
     enabled: ${AI_POSE_ENABLED:false}

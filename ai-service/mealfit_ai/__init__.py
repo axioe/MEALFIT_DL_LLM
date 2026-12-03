@@ -26,6 +26,7 @@ from mealfit_ai.services.receipt_ocr_service import ReceiptOcrService
 from mealfit_ai.services.label_ocr_service import LabelOcrService
 from mealfit_ai.controllers.meal_plan_controller import meal_plan_bp
 from mealfit_ai.controllers.pose_controller import pose_bp
+from mealfit_ai.controllers.embedding_controller import embedding_bp
 from mealfit_ai.controllers.quick_recipe_controller import quick_recipe_bp
 from mealfit_ai.services.meal_plan_service import generate_meals
 
@@ -43,6 +44,9 @@ def create_app(config=None):
                       LLM_MODEL=os.getenv('LLM_MODEL', 'gemma4:e2b'),
                       # 테스트는 GENERATOR·MEAL_GENERATOR·TODAY를 바꿔 끼워 LLM 없이 검증한다
                       GENERATOR=generate, MEAL_GENERATOR=generate_meals,
+                      # 식단 생성 그래프: 검증 실패 시 재시도 횟수(0이면 끔)와 시간 예산(초)
+                      MEAL_GRAPH_RETRIES=int(os.getenv('MEAL_GRAPH_RETRIES', '1')),
+                      MEAL_GRAPH_BUDGET=float(os.getenv('LLM_TIMEOUT_SECONDS', '18')),
                       TODAY=lambda: datetime.now(KST).date())
     app.config.update(VISION_MODEL_PATH=os.getenv('VISION_MODEL_PATH', ''),
                       VISION_MODEL_SHA256=os.getenv('VISION_MODEL_SHA256', ''),
@@ -64,12 +68,16 @@ def create_app(config=None):
                       POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
     # 영수증·사진 인식 원격 위임(선택). 비우면 기존 로컬 처리, 실패해도 로컬 처리로 대체한다
     app.config.update(RECOGNITION_BASE_URL=os.getenv('RECOGNITION_BASE_URL', ''))
+    # 레시피 임베딩(RAG 2단계): bge-m3는 팀 GPU PC에서만 실행한다. 운영 EC2는 비워 두고 RECOGNITION_BASE_URL로 위임한다
+    app.config.update(EMBEDDING_MODEL=os.getenv('EMBEDDING_MODEL', ''), EMBEDDING_DEVICE=os.getenv('EMBEDDING_DEVICE', ''),
+                      EMBEDDING_MODEL_VERSION=os.getenv('EMBEDDING_MODEL_VERSION', 'bge-m3'))
     app.config.update(EXPIRY_RULES_ENABLED=os.getenv('EXPIRY_RULES_ENABLED', 'true').lower() == 'true')
     app.config.update(config or {})
     app.extensions['expiry_predictor'] = StorageRuleService(app.config)
     app.register_blueprint(expiry_bp)
     app.extensions['vision_lock'] = threading.Lock()
     app.extensions['pose_lock'] = threading.Lock()
+    app.extensions['embedding_lock'] = threading.Lock()
     if 'OCR_PREDICTOR' not in app.config:
         # 영수증과 공유하는 기존 v3 워커. 사진 라벨용 v5 설정이 있으면 라벨만 별도 워커를 씀.
         app.extensions['shared_ocr'] = LabelOcrService(app.config)
@@ -89,5 +97,6 @@ def create_app(config=None):
     app.register_blueprint(quick_recipe_bp)
     app.register_blueprint(meal_plan_bp)
     app.register_blueprint(pose_bp)
+    app.register_blueprint(embedding_bp)
     register_error_handlers(app)
     return app

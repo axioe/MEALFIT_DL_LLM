@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.mealfit.domain.mealplan.dto.ReferenceRecipe;
 import com.mealfit.domain.mealplan.entity.MealType;
 import com.mealfit.domain.mealplan.service.ReferenceRecipeRetriever;
+import com.mealfit.domain.recipe.embedding.RecipeVectorSearcher;
 import com.mealfit.domain.recipe.entity.Recipe;
 import com.mealfit.domain.recipe.entity.RecipeSource;
 import com.mealfit.domain.recipe.repository.RecipeRepository;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** RAG 1단계: 검수 레시피 중 참고 자료로 줄 레시피를 고르는 규칙 */
@@ -122,5 +124,63 @@ class ReferenceRecipeRetrieverTest {
     void emptyStockMeansNoReferences() {
         assertThat(retriever.retrieve(List.of(MealType.DINNER), Set.of("땅콩"), List.of(), List.of(), List.of(), null, true))
                 .isEmpty();
+    }
+
+    @SuppressWarnings("unchecked")
+    private ReferenceRecipeRetriever withSearcher(RecipeVectorSearcher searcher) {
+        ObjectProvider<RecipeVectorSearcher> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(searcher);
+        return new ReferenceRecipeRetriever(repository, provider);
+    }
+
+    @Test
+    void vectorSearchNarrowsTheCandidatesAndBreaksTies() {
+        Recipe a = recipe("두부 부침", 10, List.of("부친다."), "두부");
+        Recipe b = recipe("두부 조림", 10, List.of("졸인다."), "두부");
+        Recipe c = recipe("두부 구이", 10, List.of("굽는다."), "두부");
+        when(repository.findFallbackCandidates(any(MealType.class))).thenReturn(List.of(a, b, c));
+        RecipeVectorSearcher searcher = mock(RecipeVectorSearcher.class);
+        when(searcher.similarRecipeIds("재료: 두부")).thenReturn(List.of(c.getId(), a.getId())); // b는 후보 밖
+
+        List<ReferenceRecipe> result = withSearcher(searcher).retrieve(List.of(MealType.LUNCH), Set.of("땅콩"),
+                List.of("두부"), List.of(), List.of(), null, false);
+
+        assertThat(result).extracting(ReferenceRecipe::name).containsExactly("두부 구이", "두부 부침");
+    }
+
+    @Test
+    void vectorSearchNeverBringsBackRestrictedOrMissingIngredientRecipes() {
+        Recipe shrimp = recipe("새우 두부 볶음", 10, List.of("볶는다."), "새우", "두부");
+        Recipe needsBuy = recipe("참치 연어 덮밥", 10, List.of("올린다."), "참치", "연어");
+        Recipe safe = recipe("두부 조림", 10, List.of("졸인다."), "두부");
+        when(repository.findFallbackCandidates(any(MealType.class))).thenReturn(List.of(shrimp, needsBuy, safe));
+        RecipeVectorSearcher searcher = mock(RecipeVectorSearcher.class);
+        when(searcher.similarRecipeIds(any())).thenReturn(List.of(shrimp.getId(), needsBuy.getId(), safe.getId()));
+
+        List<ReferenceRecipe> result = withSearcher(searcher).retrieve(List.of(MealType.LUNCH), Set.of("새우"),
+                List.of("두부"), List.of(), List.of(), null, false);
+
+        assertThat(result).extracting(ReferenceRecipe::name).containsExactly("두부 조림");
+    }
+
+    @Test
+    void fallsBackToStageOneWhenVectorSearchIsUnavailableOrDisjoint() {
+        Recipe a = recipe("두부 부침", 10, List.of("부친다."), "두부");
+        Recipe b = recipe("두부 조림", 10, List.of("졸인다."), "두부");
+        when(repository.findFallbackCandidates(any(MealType.class))).thenReturn(List.of(a, b));
+        RecipeVectorSearcher searcher = mock(RecipeVectorSearcher.class);
+        when(searcher.similarRecipeIds(any())).thenReturn(List.of()).thenReturn(List.of(9999L));
+
+        for (int i = 0; i < 2; i++) { // 1) 검색 실패(빈 목록) 2) 규칙 후보와 겹치지 않음
+            assertThat(withSearcher(searcher).retrieve(List.of(MealType.LUNCH), Set.of("땅콩"), List.of("두부"),
+                    List.of(), List.of(), null, false)).extracting(ReferenceRecipe::name).containsExactly("두부 부침", "두부 조림");
+        }
+    }
+
+    @Test
+    void queryPutsRequestedThenImminentThenStockIngredients() {
+        assertThat(ReferenceRecipeRetriever.queryOf(Set.of("두부"), Set.of("양배추"), Set.of("두부", "양배추", "달걀")))
+                .isEqualTo("재료: 두부, 양배추, 달걀");
+        assertThat(ReferenceRecipeRetriever.queryOf(Set.of(), Set.of(), Set.of())).isEmpty();
     }
 }
