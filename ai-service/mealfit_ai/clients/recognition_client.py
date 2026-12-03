@@ -13,6 +13,13 @@ import uuid
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 12
+MAX_IMAGE_BYTES = 10 * 1024 ** 2
+# 운영 ai-service에는 Pillow가 없으므로 위임 전 확인은 크기·파일 머리(JPEG·PNG)만 본다. 정밀 검증은 원격 서버가 한다
+MAGIC = (bytes([0xFF, 0xD8, 0xFF]), bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+
+
+def looks_like_image(image):
+    return bool(image) and len(image) <= MAX_IMAGE_BYTES and image.startswith(MAGIC)
 
 
 def build_multipart(image, filename, content_type):
@@ -25,7 +32,7 @@ def build_multipart(image, filename, content_type):
 def delegate(config, path, image, filename='image', content_type='application/octet-stream'):
     """원격 인식 결과(dict)를 돌려준다. 설정이 없거나 실패하면 None."""
     base_url = (config.get('RECOGNITION_BASE_URL') or '').strip().rstrip('/')
-    if not base_url:
+    if not base_url or not looks_like_image(image):
         return None
     timeout = config.get('RECOGNITION_TIMEOUT_SECONDS') or DEFAULT_TIMEOUT_SECONDS
     started = time.monotonic()
