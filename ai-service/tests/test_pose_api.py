@@ -35,6 +35,30 @@ class PoseApiTest(unittest.TestCase):
         arr = front_raise() if arr is None else arr
         return {'exercise': exercise, 'fps': fps, 'frames': to_frames(arr, missing)}
 
+    @patch('mealfit_ai.clients.recognition_client.urllib.request.urlopen')
+    def test_catalog_and_analysis_delegate_over_the_recognition_connection(self, urlopen):
+        client = self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000', POSE_CLIENT=object()).test_client()
+        upstream = urlopen.return_value.__enter__.return_value
+        upstream.read.return_value = b'{"modelVersion":"remote","exercises":[]}'
+        self.assertEqual(client.get('/ai/pose/exercises').json['modelVersion'], 'remote')
+        request = urlopen.call_args.args[0]
+        self.assertEqual((request.get_method(), request.full_url),
+                         ('GET', 'http://192.0.2.1:18000/ai/pose/exercises'))
+        upstream.read.return_value = b'{"status":"OK","repCount":3}'
+        payload = self.body()
+        self.assertEqual(client.post(URL, json=payload).json['repCount'], 3)
+        request = urlopen.call_args.args[0]
+        self.assertEqual((request.get_method(), request.full_url), ('POST', 'http://192.0.2.1:18000' + URL))
+        self.assertEqual(json.loads(request.data), payload)
+
+    @patch('mealfit_ai.clients.recognition_client.urllib.request.urlopen', side_effect=TimeoutError)
+    def test_remote_timeout_falls_back_and_invalid_input_is_not_sent(self, urlopen):
+        client = self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000').test_client()
+        self.assertEqual(client.post(URL, json={}).status_code, 400)
+        urlopen.assert_not_called()
+        result = client.post(URL, json=self.body())
+        self.assertEqual((result.status_code, result.json['modelVersion']), (200, 'pose-test'))
+
     # 반복 3회 영상 → 반복별·조건별 판정, 조건 요약, 정확도, 안내 문구
     def test_success(self):
         with self.assertLogs('mealfit_ai', level='INFO') as logs:
