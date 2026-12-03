@@ -17,6 +17,8 @@ services:
       # 로그인 토큰 서명 키(Base64, 디코딩 후 32바이트 이상). 없으면 서버가 뜨지 않는다
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET를 .env에 설정하세요 (openssl rand -base64 48)}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
+      # 운동 자세 판별 기능 플래그(기본 꺼짐). 운영 값은 서버 .env에만 둔다
+      AI_POSE_ENABLED: ${AI_POSE_ENABLED:-false}
       # 이메일 인증 및 쿠키·출처 보안 설정 (실제 SMTP 비밀번호는 서버 .env에만 둔다)
       MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
       MAIL_HOST: ${MAIL_HOST:-}
@@ -58,6 +60,9 @@ services:
     volumes:
       - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
       - ${ACME_WEBROOT:-/var/www/certbot}:/var/www/certbot:ro
+      # [자세판별] 브라우저가 관절을 뽑는 MediaPipe 모델(pose_landmarker_heavy.task, 약 30MB, git에 없음)을 같은 서버에서 준다
+      # 서버에 한 번: /opt/mealfit/models/pose-landmarker/ 에 파일을 둔다 (docs/pose-model-card.md 7장). 없으면 자세 분석 화면이 '모델 준비 중'에서 멈춘다
+      - ${POSE_LANDMARKER_DIR:-/opt/mealfit/models/pose-landmarker}:/usr/share/nginx/html/models/pose:ro
 
   # Flask + 자체 LLM(Ollama, D14). backend가 AI_SERVICE_URL(http://ai-service:8000)로만 부르고 외부에는 열지 않는다.
   # 운영 EC2(CPU)는 LLM을 돌리지 않는다 → LLM_BASE_URL이 비어 있으면 AI가 503을 주고 backend는 검수 레시피로 대체한다

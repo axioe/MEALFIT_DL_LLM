@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getErrorMessage } from '@/api/client'
+import { PoseAnalysisPanel } from '@/components/workout/pose/PoseAnalysisPanel'
 import { useWorkoutWeek } from '@/hooks/useWorkoutWeek'
 import { today, formatKoreanDate } from '@/lib/date'
 
@@ -71,5 +72,7 @@ export function WorkoutPage() {
         {summary.isError && <div className="mf-note" role="alert">운동 기록을 확인하지 못했어요.<button className="btn-secondary" onClick={() => summary.refetch()}>기록 다시 조회</button></div>}
         {summary.isSuccess && <p className="text-sm text-gray-600">이번 주 · 완료 {summary.data.completedCount}회 / 예정 {summary.data.plannedSessions}회 · 총 {summary.data.totalActualMinutes}분</p>}
         {routine.data.disclaimer && <p className="text-xs text-gray-600">{routine.data.disclaimer}</p>}</>}
+    {/* [자세판별] 영상은 이 기기에서만 처리한다. 서버 쪽이 꺼져 있으면 패널이 '준비 중'을 보여 준다 (MEALFIT-120) */}
+    <PoseAnalysisPanel />
   </div>
 }
