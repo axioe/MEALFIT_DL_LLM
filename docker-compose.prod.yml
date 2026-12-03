@@ -69,6 +69,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-gemma4:e2b}
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-18}
+      # 영수증·사진 인식 원격 위임(비우면 컨테이너 안에서 처리). 운영 값은 서버 .env에만 둔다
+      RECOGNITION_BASE_URL: ${RECOGNITION_BASE_URL:-}
       HOST: 0.0.0.0
       PORT: 8000
       TZ: Asia/Seoul

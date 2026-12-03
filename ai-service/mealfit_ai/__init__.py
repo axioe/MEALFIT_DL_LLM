@@ -62,6 +62,8 @@ def create_app(config=None):
     # 자세 판별 모델 폴더(manifest.json). 비어 있으면 판정 요청에 503 POSE_003
     app.config.update(POSE_MODEL_DIR=os.getenv('POSE_MODEL_DIR', ''),
                       POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
+    # 영수증·사진 인식 원격 위임(선택). 비우면 기존 로컬 처리, 실패해도 로컬 처리로 대체한다
+    app.config.update(RECOGNITION_BASE_URL=os.getenv('RECOGNITION_BASE_URL', ''))
     app.config.update(EXPIRY_RULES_ENABLED=os.getenv('EXPIRY_RULES_ENABLED', 'true').lower() == 'true')
     app.config.update(config or {})
     app.extensions['expiry_predictor'] = StorageRuleService(app.config)
