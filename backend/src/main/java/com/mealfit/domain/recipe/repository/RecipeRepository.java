@@ -18,6 +18,10 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     @Query("select r from Recipe r where " + PUBLIC_RECIPE + " order by r.id")
     Page<Recipe> findPublicCatalog(Pageable pageable);
 
+    /** 임베딩 색인 대상: 공용 레시피 전체 */
+    @Query("select r from Recipe r where " + PUBLIC_RECIPE + " order by r.id")
+    List<Recipe> findAllPublic();
+
     @Query("select r from Recipe r where r.id = :id and " + PUBLIC_RECIPE)
     Optional<Recipe> findPublicById(@Param("id") Long id);
 
