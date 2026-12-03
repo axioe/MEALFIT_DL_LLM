@@ -1,0 +1,5 @@
+# -*- coding: utf-8 -*-
+# 레시피 임베딩(POST /ai/embeddings, bge-m3 1024차원) 실행용. 팀 GPU PC의 AI 서비스에만 설치한다 (운영 EC2 이미지에는 넣지 않음).
+-r requirements.txt
+torch==2.9.1
+sentence-transformers==5.1.2

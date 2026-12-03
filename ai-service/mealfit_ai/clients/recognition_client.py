@@ -40,6 +40,11 @@ def delegate(config, path, image, filename='image', content_type='application/oc
     return result[0] if result is not None else None
 
 
+def delegate_json(config, path, payload):
+    """검증을 마친 JSON 요청(임베딩 등)을 원격 서버(팀 GPU PC)에 보낸다. 설정이 없거나 실패하면 None."""
+    return delegate_pose(config, path, payload)
+
+
 def delegate_pose(config, path, payload=None):
     """Forward the pose catalog or validated joint coordinates to the inference PC."""
     base_url = (config.get('RECOGNITION_BASE_URL') or '').strip().rstrip('/')
