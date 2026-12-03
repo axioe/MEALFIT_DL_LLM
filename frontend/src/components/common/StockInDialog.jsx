@@ -1,3 +1,6 @@
+import { today } from '@/lib/date'
+import { useStockInRecommendation } from '@/hooks/useStockInRecommendation'
+import { stockInExpiryBody, stockInGuidanceMessage } from '@/models/stockInRecommendation'
 import { useEffect, useId, useRef, useState } from 'react'
 import { PackagePlus, X } from 'lucide-react'
 import { getErrorMessage } from '@/api/client'
@@ -11,10 +14,12 @@ import { buildStockInBody, STOCK_IN_INITIAL_FORM as INITIAL_FORM, STOCK_IN_UNITS
 export function StockInDialog({ onClose, onSuccess, initialIngredientName = '' }) {
   const dialogRef = useRef(null)
   const submitLock = useRef(false)
+  const lastSubmission = useRef(null)
   const id = useId()
-  const [form, setForm] = useState(() => ({ ...INITIAL_FORM, ingredientName: initialIngredientName }))
+  const [form, setForm] = useState(() => ({ ...INITIAL_FORM, ingredientName: initialIngredientName, stockedOn: today() }))
   const [errors, setErrors] = useState({})
   const stockIn = useStockIn()
+  const recommendation = useStockInRecommendation(form)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -32,7 +37,9 @@ export function StockInDialog({ onClose, onSuccess, initialIngredientName = '' }
   async function handleSubmit(event) {
     event.preventDefault()
     if (submitLock.current) return
-    const nextErrors = validateForm(form)
+    const nextErrors = validateForm({ ...form, expiryDate: recommendation.mode === 'manual' ? form.expiryDate : '' })
+    if (form.stockedOn && (!/^\d{4}-\d{2}-\d{2}$/.test(form.stockedOn) || form.stockedOn > today()))
+      nextErrors.stockedOn = '입고일을 오늘 또는 이전 날짜로 입력해 주세요.'
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       const firstField = Object.keys(nextErrors)[0]
@@ -42,7 +49,13 @@ export function StockInDialog({ onClose, onSuccess, initialIngredientName = '' }
     }
     submitLock.current = true
     try {
-      const result = await stockIn.mutateAsync(buildStockInBody(form))
+      const body = { ...buildStockInBody({ ...form, expiryDate: '' }),
+        ...(form.stockedOn && { stockedOn: form.stockedOn, stockInSource: 'DIRECT' }),
+        ...stockInExpiryBody(recommendation.mode, recommendation.result, form.expiryDate) }
+      const serialized = JSON.stringify(body)
+      if (lastSubmission.current?.serialized !== serialized)
+        lastSubmission.current = { serialized, clientRequestId: crypto.randomUUID() }
+      const result = await stockIn.mutateAsync({ ...body, clientRequestId: lastSubmission.current.clientRequestId })
       onSuccess(result)
     } catch {
       // 등록 실패 시 입력값을 유지한다.
@@ -99,11 +112,37 @@ export function StockInDialog({ onClose, onSuccess, initialIngredientName = '' }
             {fieldError('storageLocation')}
           </div>
           <div>
-            <label htmlFor={`${id}-expiryDate`} className="label">소비기한 <span className="font-normal text-gray-500">(선택)</span></label>
-            <input {...fieldProps('expiryDate')} type="date" />
-            {fieldError('expiryDate')}
-            <p className="mt-1 text-xs text-gray-500">모르면 비워 두셔도 됩니다.</p>
+            <label htmlFor={`${id}-stockedOn`} className="label">입고일</label>
+            <input {...fieldProps('stockedOn')} type="date" max={today()} />
+            {fieldError('stockedOn')}
+            <p className="mt-1 text-xs text-gray-500">오늘 날짜로 시작합니다. 실제 넣은 날이 다르면 수정해 주세요.</p>
           </div>
+          <section aria-label="기한 선택" className="space-y-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
+            {recommendation.loading ? <p role="status" className="text-sm">권장 보관 정보를 확인하고 있습니다.</p>
+              : recommendation.available ? <>
+                <p className="font-semibold">권장 보관 날짜: {recommendation.result.recommendedDate}</p>
+                <details className="text-xs"><summary className="cursor-pointer font-semibold">보관 기준 및 주의사항</summary>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">{recommendation.result.conditions.map(text => <li key={text}>{text}</li>)}</ul>
+                </details>
+                <p className="text-xs text-gray-600">위 기준과 실제 상태가 다르거나 확인하기 어려우면 직접 입력해 주세요. 제품에 표시된 소비기한을 우선하며 식품 안전을 보장하지 않습니다.</p>
+              </> : <>
+                <p className="text-sm">{stockInGuidanceMessage(recommendation.result, form.ingredientName)}</p>
+                {recommendation.result?.conditions?.length > 0 && <details className="text-xs"><summary className="cursor-pointer font-semibold">보관 기준 및 주의사항</summary>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">{recommendation.result.conditions.map(text => <li key={text}>{text}</li>)}</ul>
+                </details>}
+              </>}
+            <div className="flex flex-wrap gap-3 text-sm">
+              {recommendation.available && <label><input type="radio" name="expiryChoice" value="recommended"
+                checked={recommendation.mode === 'recommended'} onChange={() => { setForm(old => ({ ...old, expiryDate: '' })); recommendation.select('recommended') }} /> 권장 날짜 사용</label>}
+              <label><input type="radio" name="expiryChoice" value="manual" checked={recommendation.mode === 'manual'}
+                onChange={() => recommendation.select('manual')} /> 소비기한 직접 입력</label>
+            </div>
+            {recommendation.mode === 'manual' ? <div>
+              <label htmlFor={`${id}-expiryDate`} className="label">소비기한 (선택)</label>
+              <input {...fieldProps('expiryDate')} type="date" />{fieldError('expiryDate')}
+              <p className="mt-1 text-xs text-gray-500">모르면 비워 두셔도 됩니다.</p>
+            </div> : <p className="text-xs">아래 등록 버튼을 누르면 보관 기준을 확인하고 권장 날짜 사용에 동의한 것으로 기록됩니다.</p>}
+          </section>
           <details className="mf-options"><summary>최소 유지 수량·메모</summary><div>
             <label htmlFor={`${id}-minStockQty`} className="label">최소 유지 수량 <span className="font-normal text-gray-500">(선택)</span></label>
             <input {...fieldProps('minStockQty')} type="number" inputMode="decimal" min="0" max="999999999.999" step="0.001" placeholder="미입력 시 0" />
@@ -119,7 +158,7 @@ export function StockInDialog({ onClose, onSuccess, initialIngredientName = '' }
           {stockIn.isError && <p role="alert" className="whitespace-pre-wrap break-all rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{getErrorMessage(stockIn.error)}</p>}
           <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
             <button type="button" onClick={onClose} className="btn-secondary min-h-11">취소</button>
-            <button type="submit" className="btn-primary min-h-11">{stockIn.isPending ? '저장 중...' : form.ingredientName && form.quantity ? form.ingredientName + ' ' + form.quantity + form.unit + ' 등록하기' : '등록하기'}</button>
+            <button type="submit" className="btn-primary min-h-11">{stockIn.isPending ? '저장 중...' : recommendation.mode === 'recommended' ? '권장 날짜로 입고 저장' : form.ingredientName && form.quantity ? form.ingredientName + ' ' + form.quantity + form.unit + ' 등록하기' : '등록하기'}</button>
           </div>
         </fieldset>
       </form>

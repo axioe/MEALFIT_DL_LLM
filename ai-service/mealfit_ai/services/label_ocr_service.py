@@ -16,10 +16,18 @@ from mealfit_ai.services.label_ingredient_service import extract_label_candidate
 
 class LabelOcrService:
     # OCR 전용 실행 환경과 로컬 모델 경로를 보관함.
-    def __init__(self, config):
+    def __init__(self, config, label_models=False):
         self.python = config.get('OCR_PYTHON', sys.executable)
         self.det_dir = config.get('OCR_DET_MODEL_DIR', '')
         self.rec_dir = config.get('OCR_REC_MODEL_DIR', '')
+        self.det_name, self.rec_name, self.upscale = '', '', False
+        # 사진 라벨 OCR만 v5 경량 모델과 작은 사진 확대를 씀. 영수증 OCR은 기존 v3 설정을 그대로 씀.
+        if label_models and config.get('LABEL_OCR_DET_MODEL_DIR') and config.get('LABEL_OCR_REC_MODEL_DIR'):
+            self.det_dir = config['LABEL_OCR_DET_MODEL_DIR']
+            self.rec_dir = config['LABEL_OCR_REC_MODEL_DIR']
+            self.det_name = 'PP-OCRv5_mobile_det'
+            self.rec_name = 'korean_PP-OCRv5_mobile_rec'
+            self.upscale = True
         self.timeout = min(10.0, max(.1, float(config.get('OCR_TIMEOUT_SECONDS', 8))))
         self.lock = threading.Lock()
         self.process = None
@@ -55,6 +63,9 @@ class LabelOcrService:
         environment['CUDA_VISIBLE_DEVICES'] = ''
         environment['MEALFIT_OCR_DET_DIR'] = self.det_dir
         environment['MEALFIT_OCR_REC_DIR'] = self.rec_dir
+        environment['MEALFIT_OCR_DET_NAME'] = self.det_name
+        environment['MEALFIT_OCR_REC_NAME'] = self.rec_name
+        environment['MEALFIT_OCR_LABEL_UPSCALE'] = '1' if self.upscale else ''
         self.process = subprocess.Popen(
             [self.python, '-u', str(Path(__file__).with_name('label_ocr_worker.py'))],
             cwd=Path(__file__).resolve().parents[2], env=environment,
@@ -136,7 +147,7 @@ class LabelOcrService:
             elif message.get('status') != 'SUCCESS' or not isinstance(message.get('lines'), list):
                 result['status'] = 'ERROR'
             else:
-                result['candidates'] = extract_label_candidates(message['lines'])[:20]
+                result['candidates'] = extract_label_candidates(message['lines'], extended=True)[:20]
                 result['status'] = ('SUCCESS' if result['candidates'] else 'NO_MATCH') if message['lines'] else 'NO_TEXT'
         except queue.Empty:
             self.close()

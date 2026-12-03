@@ -1,3 +1,4 @@
+import { expiryMetadataChanges } from './expiryPrediction.js'
 import { writeInventoryMemo } from './inventoryMemo.js'
 import { STORAGE_LOCATION } from '../lib/enums.js'
 
@@ -59,7 +60,7 @@ export function isValidQuantity(text, positive = false) {
 
 /** 원래 묶음과 달라진 항목만 담은 수정 요청 본문 (기한을 비우면 clearExpiryDate) */
 export function buildLotAdjustBody(form, lot) {
-  const body = {}
+  const body = expiryMetadataChanges(form, lot)
   if (Number(form.quantity) !== Number(lot.quantity)) body.quantity = Number(form.quantity)
   if (form.storageLocation !== lot.storageLocation) body.storageLocation = form.storageLocation
   if (form.expiryDate !== (lot.expiryDate ?? '')) {

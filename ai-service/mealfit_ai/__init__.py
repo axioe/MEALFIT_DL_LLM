@@ -14,6 +14,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from flask import Flask
+from mealfit_ai.controllers.expiry_controller import expiry_bp
+from mealfit_ai.services.storage_rule_service import StorageRuleService
 
 from mealfit_ai.clients.ollama_client import generate
 from mealfit_ai.controllers.error_handlers import register_error_handlers
@@ -44,24 +46,40 @@ def create_app(config=None):
                       TODAY=lambda: datetime.now(KST).date())
     app.config.update(VISION_MODEL_PATH=os.getenv('VISION_MODEL_PATH', ''),
                       VISION_MODEL_SHA256=os.getenv('VISION_MODEL_SHA256', ''),
-                      VISION_MODEL_VERSION=os.getenv('VISION_MODEL_VERSION', 'efficientnet-b0-stage3-epoch19'))
+                      VISION_MODEL_VERSION=os.getenv('VISION_MODEL_VERSION', 'efficientnet-b0-stage3-epoch19'),
+                      VISION_TTA=os.getenv('VISION_TTA', 'false'))
     app.config.update(OCR_PYTHON=os.getenv('OCR_PYTHON', sys.executable),
                       OCR_DET_MODEL_DIR=os.getenv('OCR_DET_MODEL_DIR', ''),
                       OCR_REC_MODEL_DIR=os.getenv('OCR_REC_MODEL_DIR', ''),
+                      LABEL_OCR_DET_MODEL_DIR=os.getenv('LABEL_OCR_DET_MODEL_DIR', ''),
+                      LABEL_OCR_REC_MODEL_DIR=os.getenv('LABEL_OCR_REC_MODEL_DIR', ''),
                       OCR_TIMEOUT_SECONDS=8,
                       OCR_AUX_ENABLED=os.getenv('OCR_AUX_ENABLED', 'false').lower() == 'true',
-                      OCR_AUX_REC_MODEL_DIR=os.getenv('OCR_AUX_REC_MODEL_DIR', ''))
+                      OCR_AUX_REC_MODEL_DIR=os.getenv('OCR_AUX_REC_MODEL_DIR', ''),
+                      # 전체 재인식: 기본 꺼짐. 켜면 v3 제한(8초) 뒤 최대 예산(초)만큼 더 쓸 수 있음
+                      OCR_AUX_FULL_ENABLED=os.getenv('OCR_AUX_FULL_ENABLED', 'false').lower() == 'true',
+                      OCR_AUX_FULL_BUDGET_SECONDS=os.getenv('OCR_AUX_FULL_BUDGET_SECONDS', '4'))
     # 자세 판별 모델 폴더(manifest.json). 비어 있으면 판정 요청에 503 POSE_003
     app.config.update(POSE_MODEL_DIR=os.getenv('POSE_MODEL_DIR', ''),
                       POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
+    app.config.update(EXPIRY_RULES_ENABLED=os.getenv('EXPIRY_RULES_ENABLED', 'true').lower() == 'true')
     app.config.update(config or {})
+    app.extensions['expiry_predictor'] = StorageRuleService(app.config)
+    app.register_blueprint(expiry_bp)
     app.extensions['vision_lock'] = threading.Lock()
     app.extensions['pose_lock'] = threading.Lock()
     if 'OCR_PREDICTOR' not in app.config:
-        app.extensions['label_ocr'] = LabelOcrService(app.config)
-        app.extensions['label_ocr'].warmup()
+        # 영수증과 공유하는 기존 v3 워커. 사진 라벨용 v5 설정이 있으면 라벨만 별도 워커를 씀.
+        app.extensions['shared_ocr'] = LabelOcrService(app.config)
+        app.extensions['shared_ocr'].warmup()
+        label_ocr = LabelOcrService(app.config, label_models=True)
+        if label_ocr.det_name:
+            label_ocr.warmup()
+        else:
+            label_ocr = app.extensions['shared_ocr']
+        app.extensions['label_ocr'] = label_ocr
     if 'RECEIPT_PREDICTOR' not in app.config:
-        app.extensions['receipt_ocr'] = ReceiptOcrService(app.config, worker=app.extensions.get('label_ocr'))
+        app.extensions['receipt_ocr'] = ReceiptOcrService(app.config, worker=app.extensions.get('shared_ocr'))
         app.extensions['receipt_ocr'].warmup()
     app.register_blueprint(receipt_bp)
     app.register_blueprint(vision_bp)

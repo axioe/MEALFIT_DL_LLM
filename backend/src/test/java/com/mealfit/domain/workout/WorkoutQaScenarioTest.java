@@ -159,8 +159,9 @@ class WorkoutQaScenarioTest {
         List<JsonNode> sessions = sessions(routine);
         long todaySessionId = sessions.get(0).get("sessionId").asLong();
         moveSessionToToday(todaySessionId);
-        JsonNode future = sessions.stream()
-            .filter(day -> LocalDate.parse(day.get("date").asText()).isAfter(TODAY))
+        // 미래 세션은 다음 주에서 고른다 (이번 주에는 요일에 따라 남은 세션이 없을 수 있다)
+        JsonNode future = currentWeekDays(TODAY.plusWeeks(1)).stream()
+            .filter(day -> day.hasNonNull("sessionId"))
             .findFirst().orElseThrow();
 
         // 완료 → 일부 정정

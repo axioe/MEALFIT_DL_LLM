@@ -52,6 +52,18 @@ export const INGREDIENT_CLASS_LABELS = Object.freeze({
   // 학습 샘플과 사용자 승인에 따른 표시명이며 영문 클래스는 유지함.
   watercress: '미나리',
   zucchini: '애호박',
+  // 학습 확장본(56클래스, 51~55번) 대비 표시명이며 서비스 모델이 51클래스일 때는 쓰이지 않음.
+  apple: '사과',
+  pear: '배',
+  banana: '바나나',
+  strawberry: '딸기',
+  mandarin: '귤',
+  // DB 재료 기준표(V15) 중 학습 사진을 확보한 재료(56번부터)이며 해당 모델에서만 쓰임.
+  blueberry: '블루베리',
+  walnut: '호두',
+  lentil: '렌틸콩',
+  lemon: '레몬',
+  bread: '식빵',
 })
 
 // 알려진 클래스만 한국어로 표시하고 미등록 클래스는 원문을 유지함.

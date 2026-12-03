@@ -94,6 +94,29 @@ class ReceiptOcrService:
         self.worker.close()
         self.auxiliary.close()
 
+    # 전체 재인식: v3 제한 시간 뒤 최대 OCR_AUX_FULL_BUDGET_SECONDS 동안 v5로 다시 읽고 재파싱함
+    # v5 글자로 품목을 하나도 찾지 못하면(v3에는 있는데) v3 결과를 유지함. 원문은 기록하지 않음
+    def _full_reread(self, prepared, lines, v3_deadline, result):
+        auxiliary = self.auxiliary
+        if getattr(auxiliary, 'full_enabled', False) is not True:
+            return dict(status='DISABLED', applied=False)
+        try:
+            full = auxiliary.reread_lines(prepared, lines, v3_deadline+auxiliary.full_budget)
+        except Exception as error:
+            logging.getLogger(__name__).warning('receipt full_aux failed: type=%s', type(error).__name__)
+            full = dict(status='ERROR', regions=0, read=0, elapsedMs=0)
+        logging.getLogger(__name__).info('receipt full_aux status=%s regions=%s read=%s elapsed_ms=%s',
+                                         full['status'], full['regions'], full['read'], full['elapsedMs'])
+        if full['status'] not in ('SUCCESS', 'PARTIAL') or not full['read']:
+            return dict(full, applied=False)
+        diagnostics = {}
+        reparsed = parse_receipt(full['lines'], diagnostics)
+        if not reparsed['items'] and result['items']:
+            return dict(full, applied=False)
+        if full['status'] == 'PARTIAL':
+            reparsed['warnings'].append('보조 인식 시간이 부족해 일부 글자만 다시 읽었습니다. 상품명·수량을 원본과 비교해 확인해 주세요.')
+        return dict(full, applied=True, result=reparsed, diagnostics=diagnostics)
+
     # 공용 잠금과 기존 시간 제한 안에서 좌표 포함 문자만 일시 처리함
     def recognize(self, image):
         worker = self.worker
@@ -130,24 +153,32 @@ class ReceiptOcrService:
             parse_started=time.perf_counter()
             result = parse_receipt(message.get('lines'), diagnostics)
             parsing_ms=round((time.perf_counter()-parse_started)*1000,2)
+            # 전체 재인식(OCR_AUX_FULL_ENABLED)이 성공하면 v5 글자로 다시 파싱한 결과를 쓰고 부분 재인식은 생략함
+            full = self._full_reread(prepared, message.get('lines'), started+budget, result)
+            if full['applied']:
+                result, diagnostics = full['result'], full['diagnostics']
             # 보조 결과는 입고 수량을 바꾸지 않고 사용자 확인용 선택 필드로만 전달함
             targets = []
-            try:
-                targets = unit_targets(message.get('lines', []), result['items']) if self.auxiliary.enabled else []
-                auxiliary = self.auxiliary.suggest(prepared, targets, started+budget-.1)
-                for candidate in auxiliary['candidates']:
-                    candidate = dict(candidate)
-                    index = candidate.pop('itemIndex')
-                    reread = candidate.pop('reread', None)
-                    # 깨진 규격을 보조 인식이 다시 읽었으면 입고 수량에 바로 넣고(출처 표시), 아니면 확인 후보로만 둠
-                    if reread and apply_reread(result['items'][index], reread):
-                        continue
-                    if 'quantity' in candidate:
-                        result['items'][index]['weightCandidate'] = candidate
-            except Exception as error:
-                # 선택 보조 기능의 실패가 이미 성공한 v3 품목을 없애지 않게 함
-                auxiliary = dict(status='ERROR', candidates=[], regions=len(targets), elapsedMs=0)
-                logging.getLogger(__name__).warning('receipt unit_aux failed: type=%s', type(error).__name__)
+            if full['applied']:
+                # v5가 이미 모든 글자 영역을 다시 읽었으므로 규격 부분 재인식은 하지 않음
+                auxiliary = dict(status='FULL', candidates=[], regions=full['regions'], elapsedMs=full['elapsedMs'])
+            else:
+                try:
+                    targets = unit_targets(message.get('lines', []), result['items']) if self.auxiliary.enabled else []
+                    auxiliary = self.auxiliary.suggest(prepared, targets, started+budget-.1)
+                    for candidate in auxiliary['candidates']:
+                        candidate = dict(candidate)
+                        index = candidate.pop('itemIndex')
+                        reread = candidate.pop('reread', None)
+                        # 깨진 규격을 보조 인식이 다시 읽었으면 입고 수량에 바로 넣고(출처 표시), 아니면 확인 후보로만 둠
+                        if reread and apply_reread(result['items'][index], reread):
+                            continue
+                        if 'quantity' in candidate:
+                            result['items'][index]['weightCandidate'] = candidate
+                except Exception as error:
+                    # 선택 보조 기능의 실패가 이미 성공한 v3 품목을 없애지 않게 함
+                    auxiliary = dict(status='ERROR', candidates=[], regions=len(targets), elapsedMs=0)
+                    logging.getLogger(__name__).warning('receipt unit_aux failed: type=%s', type(error).__name__)
             logging.getLogger(__name__).info('receipt unit_aux status=%s regions=%s candidates=%s elapsed_ms=%s',
                                             auxiliary['status'], auxiliary['regions'], len(auxiliary['candidates']), auxiliary['elapsedMs'])
             if targets and auxiliary['status'] not in ('SUCCESS', 'DISABLED'):

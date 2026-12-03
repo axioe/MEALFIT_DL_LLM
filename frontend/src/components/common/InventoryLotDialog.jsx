@@ -1,3 +1,4 @@
+import { needsUserExpiryReview } from '@/models/expiryPrediction'
 import { readInventoryMemo, inventoryProductLabel } from '@/models/inventoryMemo'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Pencil, TriangleAlert, X } from 'lucide-react'
@@ -15,6 +16,8 @@ export function InventoryLotDialog({ lot, mode, onClose, onSuccess }) {
   const mutation = useUpdateLot()
   const [form, setForm] = useState({
     quantity: String(lot.quantity), storageLocation: lot.storageLocation,
+    stockedOn: lot.stockedOn ?? '', opened: lot.isOpened == null ? '' : String(lot.isOpened),
+    openedDate: lot.openedDate ?? '',
     expiryDate: lot.expiryDate ?? '', minStockQty: String(lot.minStockQty ?? 0),
     memo: isDisposal ? '' : readInventoryMemo(lot.memo).memo,
     ...(!isDisposal && { productInfo: readInventoryMemo(lot.memo).productInfo }),
@@ -59,6 +62,10 @@ export function InventoryLotDialog({ lot, mode, onClose, onSuccess }) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(form.expiryDate) || Number.isNaN(date.getTime())
           || date.toISOString().slice(0, 10) !== form.expiryDate) nextErrors.expiryDate = '올바른 소비기한을 입력해 주세요.'
       }
+      if (form.opened === 'true' && (!form.stockedOn || !form.openedDate))
+        nextErrors.openedDate = '개봉 상태를 저장하려면 실제 입고일과 개봉일을 입력해 주세요.'
+      if (form.opened === 'true' && form.openedDate < form.stockedOn)
+        nextErrors.openedDate = '개봉일은 실제 입고일보다 빠를 수 없습니다.'
       if (!hasChanges) nextErrors.form = '변경한 내용이 없습니다.'
     }
     if ((isDisposal ? form.memo : body.memo ?? lot.memo ?? '').length > 255) nextErrors.memo = '상품 정보·메모와 저장 표식을 합쳐 255자 이내로 입력해 주세요.'
@@ -124,6 +131,19 @@ export function InventoryLotDialog({ lot, mode, onClose, onSuccess }) {
                 <input {...propsFor('expiryDate')} type="date" />{errorFor('expiryDate')}
                 <button type="button" disabled={!form.expiryDate} onClick={() => { setForm((current) => ({ ...current, expiryDate: '' })); setErrors({}); mutation.reset() }} className="mt-1 min-h-11 cursor-pointer text-xs font-semibold text-gray-600 underline disabled:cursor-default disabled:text-gray-400">소비기한 제거</button>
               </div>
+              <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm">실제 입고·개봉 조건</summary>
+                <p className="my-2 text-xs">알 수 없는 날짜는 추정하지 마세요. 기존 날짜를 삭제하는 기능은 제공하지 않습니다.</p>
+                <label className="label" htmlFor={`${id}-stockedOn`}>실제 입고일</label>
+                <input {...propsFor('stockedOn')} type="date" />
+                <label className="label" htmlFor={`${id}-opened`}>개봉 상태</label>
+                <select {...propsFor('opened')}>
+                  {lot.isOpened == null && <option value="">확인하지 않음</option>}
+                  <option value="false">미개봉</option><option value="true">개봉</option>
+                </select>
+                {form.opened === 'true' && <><label className="label" htmlFor={`${id}-openedDate`}>개봉일</label>
+                  <input {...propsFor('openedDate')} type="date" />{errorFor('openedDate')}</>}
+              </details>
+              {needsUserExpiryReview(lot, body) && <p role="status" className="rounded bg-amber-50 p-3 text-sm">사용자 입력 기한은 자동 변경하지 않습니다. 바뀐 개봉·보관 조건에 맞는지 직접 확인해 주세요.</p>}
               <div><label className="label" htmlFor={`${id}-minStockQty`}>최소 유지 수량 ({lot.unit})</label>
                 <input {...propsFor('minStockQty')} type="number" inputMode="decimal" min="0" max="999999999.999" step="0.001" placeholder="미입력 시 0" />{errorFor('minStockQty')}
               </div>
