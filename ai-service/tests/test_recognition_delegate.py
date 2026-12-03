@@ -106,6 +106,19 @@ class RecognitionDelegateTest(unittest.TestCase):
         self.addCleanup(remote.close)
         self.assertIsNone(delegate({'RECOGNITION_BASE_URL': remote.url}, '/x', b'1'))
 
+    # 운영 ai-service처럼 Pillow가 없어도 원격 위임은 동작하고, 원격까지 안 되면 503으로 알린다 (12/3 운영 500 재현)
+    def test_without_pillow(self):
+        remote = FakeRecognition(payload={'items': [], 'from': 'remote'})
+        self.addCleanup(remote.close)
+        no_pillow = ImportError("No module named 'PIL'")
+        with patch('mealfit_ai.controllers.receipt_controller.read_receipt_image', side_effect=no_pillow),                 patch('mealfit_ai.controllers.vision_controller.read_image', side_effect=no_pillow):
+            app = self.make_app(remote.url)
+            self.assertEqual(self.post(app, '/ai/ocr/receipt').json['from'], 'remote')
+            self.assertEqual(self.post(app, '/ai/vision/ingredients').json['from'], 'remote')
+            dead = self.make_app('http://127.0.0.1:9')
+            self.assertEqual(self.post(dead, '/ai/ocr/receipt').status_code, 503)
+            self.assertEqual(self.post(dead, '/ai/vision/ingredients').status_code, 503)
+
 
 if __name__ == '__main__':
     unittest.main()
