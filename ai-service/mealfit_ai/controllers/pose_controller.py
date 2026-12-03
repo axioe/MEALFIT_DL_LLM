@@ -3,6 +3,7 @@ import time
 from flask import Blueprint, current_app, jsonify, request
 
 from mealfit_ai.clients.pose_model_client import PoseModelClient, UNAVAILABLE
+from mealfit_ai.clients.recognition_client import delegate_pose
 from mealfit_ai.controllers.request_body import read_json_body
 from mealfit_ai.errors import ServiceError
 from mealfit_ai.schemas.pose import MAX_BYTES, validate_pose_request
@@ -25,6 +26,10 @@ def pose_client():
 @pose_bp.get('/ai/pose/exercises')
 # 지원 운동 목록(모델 manifest 기준). Spring 이 판정 요청 전에 지원 여부를 확인하고, 화면의 운동 선택 목록에도 쓴다.
 def pose_exercises():
+    remote = delegate_pose(current_app.config, '/ai/pose/exercises')
+    if remote is not None:
+        result, status = remote
+        return jsonify(result), status
     items = pose_client().exercises()
     return jsonify(modelVersion=current_app.config['POSE_MODEL_VERSION'],
                    exercises=[{'name': name, 'conditions': conditions} for name, conditions in items])
@@ -35,6 +40,11 @@ def pose_exercises():
 def analyze_pose():
     request.max_content_length = MAX_BYTES
     exercise, fps, frames = validate_pose_request(read_json_body(parse_float=float))
+    remote = delegate_pose(current_app.config, '/ai/pose/analyze',
+                           {'exercise': exercise, 'fps': fps, 'frames': frames})
+    if remote is not None:
+        result, status = remote
+        return jsonify(result), status
     try:
         from mealfit_ai.services.pose_service import analyze
     except ImportError:  # numpy 가 없는 기본 이미지
