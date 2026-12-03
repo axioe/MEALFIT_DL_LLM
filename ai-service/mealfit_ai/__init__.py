@@ -43,6 +43,9 @@ def create_app(config=None):
                       LLM_MODEL=os.getenv('LLM_MODEL', 'gemma4:e2b'),
                       # 테스트는 GENERATOR·MEAL_GENERATOR·TODAY를 바꿔 끼워 LLM 없이 검증한다
                       GENERATOR=generate, MEAL_GENERATOR=generate_meals,
+                      # 식단 생성 그래프: 검증 실패 시 재시도 횟수(0이면 끔)와 시간 예산(초)
+                      MEAL_GRAPH_RETRIES=int(os.getenv('MEAL_GRAPH_RETRIES', '1')),
+                      MEAL_GRAPH_BUDGET=float(os.getenv('LLM_TIMEOUT_SECONDS', '18')),
                       TODAY=lambda: datetime.now(KST).date())
     app.config.update(VISION_MODEL_PATH=os.getenv('VISION_MODEL_PATH', ''),
                       VISION_MODEL_SHA256=os.getenv('VISION_MODEL_SHA256', ''),
