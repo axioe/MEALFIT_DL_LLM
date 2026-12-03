@@ -17,6 +17,8 @@ services:
       # 로그인 토큰 서명 키(Base64, 디코딩 후 32바이트 이상). 없으면 서버가 뜨지 않는다
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET를 .env에 설정하세요 (openssl rand -base64 48)}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
+      # 운동 자세 판별 기능 플래그(기본 꺼짐). 운영 값은 서버 .env에만 둔다
+      AI_POSE_ENABLED: ${AI_POSE_ENABLED:-false}
       # 이메일 인증 및 쿠키·출처 보안 설정 (실제 SMTP 비밀번호는 서버 .env에만 둔다)
       MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
       MAIL_HOST: ${MAIL_HOST:-}
