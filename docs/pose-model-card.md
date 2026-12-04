@@ -37,8 +37,9 @@
 - 운동마다 1D-CNN · GRU · HGB · LogReg를 교차검증으로 비교해 가장 나은 모델 하나를 쓴다.
 - 구성: 1D-CNN 35종(시드 3개 평균), LogReg 3종, HGB 3종(최원석 v2 모델 2종 포함).
 - 최원석 모델 2종(스텝 포워드 다이나믹 런지, 바이시클 크런치)은 입력 특징이 다르다. 같은 관절 좌표를 받아 최원석 `extract_sequence_features`로 특징을 만든다.
-- 41종 모두 ONNX로 변환했다. 변환 전후 예측 차이는 최대 6e-5(LogReg), CNN은 1e-6 미만이다.
-- 서버 실행에는 onnxruntime(CPU)만 필요하다. TensorFlow와 scikit-learn은 서버에 넣지 않는다.
+- 41종 중 38종(1D-CNN 35, HGB 3)은 ONNX로 변환했다. 원본 대비 예측 차이는 최대 CNN 6e-7, HGB 1.4e-7이다(`export_onnx.py`, manifest `max_abs_err`).
+- LogReg 3종은 ONNX로 바꾸지 않고, 계수 JSON(StandardScaler 포함)을 numpy로 계산한다. 원본(scikit-learn) 대비 차이는 최대 6.2e-5(스텝 백워드 다이나믹 런지)다. 확인용 입력이 float32여서 scikit-learn이 float32로 계산한 결과이며, 같은 입력을 float64로 넣으면 차이는 0이다(2026-12-04 재확인).
+- 서버 실행에는 onnxruntime(CPU)과 numpy만 필요하다. TensorFlow와 scikit-learn은 서버에 넣지 않는다.
 
 ## 4. 평가
 
