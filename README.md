@@ -164,6 +164,6 @@ EC2 한 대에서 Docker Compose로 frontend(nginx) · backend(Spring) · ai-ser
 
 - **운영 반영은 PL만 한다.** develop → main 머지 전에 운영 RDS 수동 스냅샷(`mealfit-before-release-YYYYMMDD`)을 만들고 최근 3개만 남긴다 (최근 배포 2026-12-01, main `c5d4e08`)
 - 배포 결과는 Actions 탭의 `deploy (EC2)`에서 본다. **헬스체크가 실패해도 이미 새 컨테이너로 교체된 뒤라, 서버가 직전 버전으로 자동 복구되지는 않는다.** 실패하면 서버 로그를 확인하고 바로 고친다
-- **`main`에 머지되는 순간 새 Flyway 마이그레이션이 운영 DB에 적용된다.** 머지 전에 로컬에서 꼭 확인하고, 이미 머지된 `V*.sql`은 수정하지 않는다
+- **`main`에 머지되는 순간 새 Flyway 마이그레이션이 운영 DB에 적용된다.** 이미 머지된 `V*.sql`은 수정하지 않는다
 - 설정: `.github/workflows/ci.yml`의 `deploy` 작업. 서버 IP는 `EC2_HOST`(파일 안), SSH 키는 Secret `EC2_SSH_KEY`
 - 서버의 `.env`(DB 비밀번호, JWT 키 등)는 git이 무시하는 파일이라 배포해도 바뀌지 않는다. 새 환경 변수가 생기면 서버에 직접 추가한다
