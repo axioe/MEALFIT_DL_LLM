@@ -2,6 +2,7 @@ package com.mealfit.domain.ai;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import com.mealfit.domain.ai.dto.QuickRecipeModels;
@@ -23,6 +24,16 @@ class QuickRecipeControllerTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper mapper;
     @MockitoBean QuickRecipeService service;
+    @Test void openApiDocumentsQuotaAndSuccessResponses() throws Exception {
+        String responses = "$.paths['/api/v1/quick-recipes/recommend'].post.responses";
+        mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath(responses + "['200'].content").isNotEmpty())
+                .andExpect(jsonPath(responses + "['429'].description")
+                        .value(org.hamcrest.Matchers.containsString("AI_QUOTA_001")))
+                .andExpect(jsonPath(responses + "['429'].content['application/json'].schema['$ref']")
+                        .value("#/components/schemas/ErrorResponse"));
+    }
+
     @Test void authenticatedUserIsPassedToService() throws Exception {
         when(service.recommend(eq(7L), any())).thenReturn(mapper.readValue(QuickRecipeServiceTest.RESPONSE, QuickRecipeModels.Response.class));
         mvc.perform(post("/api/v1/quick-recipes/recommend").with(TestJwt.user(7L)).contentType(MediaType.APPLICATION_JSON)
