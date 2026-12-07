@@ -23,7 +23,7 @@ TAKE = {'스텝 포워드 다이나믹 런지': ['body_04', 'body_01'], '바이�
 
 
 def load_features():
-    """서비스 패키지(Flask 등)를 불러오지 않고 특징 추출 파일만 읽는다"""
+    """서비스 패키지(FastAPI 등)를 불러오지 않고 특징 추출 파일만 읽는다"""
     spec = importlib.util.spec_from_file_location('posture_features_v2', FEATURES)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

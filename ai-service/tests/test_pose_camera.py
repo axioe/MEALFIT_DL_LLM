@@ -8,6 +8,7 @@ import numpy as np
 from mealfit_ai import create_app
 from mealfit_ai.services import pose_camera
 from tests.pose_fixtures import front_raise, to_frames, write_logreg_model_dir
+from fastapi.testclient import TestClient
 
 URL = '/ai/pose/analyze'
 EXERCISE = '프런트 레이즈'
@@ -70,7 +71,7 @@ class PoseCameraApiTest(unittest.TestCase):
         with patch('mealfit_ai.load_dotenv'):
             app = create_app({'TESTING': True, 'OCR_PREDICTOR': object(), 'POSE_MODEL_DIR': self.tmp.name,
                               'POSE_MODEL_VERSION': 'pose-test'})
-        self.client = app.test_client()
+        self.client = TestClient(app, raise_server_exceptions=False)
         patcher = patch.object(pose_camera, '_ranges', RANGES)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -79,7 +80,7 @@ class PoseCameraApiTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def post(self, arr):
-        return self.client.post(URL, json={'exercise': EXERCISE, 'fps': 15, 'frames': to_frames(arr)}).json
+        return self.client.post(URL, json={'exercise': EXERCISE, 'fps': 15, 'frames': to_frames(arr)}).json()
 
     # 학습에 없는 방향(옆 90°)이면 판정 대신 재촬영 안내
     def test_camera_angle_retake(self):

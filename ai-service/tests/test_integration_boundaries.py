@@ -7,6 +7,7 @@ from app import create_app
 from mealfit_ai.errors import ServiceError
 from tests.test_service import BODY, RESPONSE, TODAY
 from tests.test_meal_service import request_body, response_body
+from fastapi.testclient import TestClient
 
 
 class IntegrationBoundaryTests(unittest.TestCase):
@@ -28,9 +29,9 @@ class IntegrationBoundaryTests(unittest.TestCase):
         app = create_app({'TESTING': True, 'MEAL_GENERATOR': daily, 'GENERATOR': quick, 'TODAY': lambda: TODAY})
 
         def post(path, body):
-            with app.test_client() as client:
+            with TestClient(app, raise_server_exceptions=False) as client:
                 response = client.post(path, json=body)
-                return response.status_code, response.json
+                return response.status_code, response.json()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             day = pool.submit(post, '/ai/meal-plans', request_body())
@@ -55,8 +56,8 @@ class IntegrationBoundaryTests(unittest.TestCase):
             return json.dumps(response_body())
 
         app = create_app({'TESTING': True, 'MEAL_GENERATOR': generator, 'TODAY': lambda: TODAY})
-        with app.test_client() as client:
-            self.assertEqual(client.post('/ai/meal-plans', json=body).json['code'], 'AI_005')
+        with TestClient(app, raise_server_exceptions=False) as client:
+            self.assertEqual(client.post('/ai/meal-plans', json=body).json()['code'], 'AI_005')
             self.assertEqual(client.get('/health').status_code, 200)
             self.assertEqual(client.post('/ai/meal-plans', json=body).status_code, 200)
         self.assertEqual(body, original)
@@ -67,8 +68,8 @@ class IntegrationBoundaryTests(unittest.TestCase):
 
         app = create_app({'TESTING': True, 'GENERATOR': broken,
             'MEAL_GENERATOR': lambda *args: json.dumps(response_body()), 'TODAY': lambda: TODAY})
-        with app.test_client() as client:
+        with TestClient(app, raise_server_exceptions=False) as client:
             response = client.post('/ai/quick-recipes', json=copy.deepcopy(BODY))
             self.assertEqual(response.status_code, 500)
-            self.assertNotIn('private-key', response.get_data(as_text=True))
+            self.assertNotIn('private-key', response.text)
             self.assertEqual(client.post('/ai/meal-plans', json=request_body()).status_code, 200)

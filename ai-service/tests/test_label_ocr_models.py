@@ -46,12 +46,12 @@ class LabelOcrModelTest(unittest.TestCase):
         with patch('mealfit_ai.load_dotenv'), patch.object(LabelOcrService, 'warmup'):
             app = create_app({'TESTING': True, 'OCR_DET_MODEL_DIR': 'v3det', 'OCR_REC_MODEL_DIR': 'v3rec',
                               'LABEL_OCR_DET_MODEL_DIR': 'v5det', 'LABEL_OCR_REC_MODEL_DIR': 'v5rec'})
-        self.assertIsNot(app.extensions['label_ocr'], app.extensions['shared_ocr'])
-        self.assertEqual(app.extensions['label_ocr'].det_name, 'PP-OCRv5_mobile_det')
-        self.assertIs(app.extensions['receipt_ocr'].worker, app.extensions['shared_ocr'])
+        self.assertIsNot(app.state.extensions['label_ocr'], app.state.extensions['shared_ocr'])
+        self.assertEqual(app.state.extensions['label_ocr'].det_name, 'PP-OCRv5_mobile_det')
+        self.assertIs(app.state.extensions['receipt_ocr'].worker, app.state.extensions['shared_ocr'])
         with patch('mealfit_ai.load_dotenv'), patch.object(LabelOcrService, 'warmup'):
             plain = create_app({'TESTING': True})
-        self.assertIs(plain.extensions['label_ocr'], plain.extensions['shared_ocr'])
+        self.assertIs(plain.state.extensions['label_ocr'], plain.state.extensions['shared_ocr'])
 
 
 if __name__ == '__main__':

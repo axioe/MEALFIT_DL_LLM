@@ -1,8 +1,10 @@
-from flask import Blueprint, jsonify
+from fastapi import APIRouter
 
-health_bp = Blueprint('health', __name__)
+from mealfit_ai.controllers.json_response import json_response
+
+health_router = APIRouter()
 
 
-@health_bp.get('/health')
+@health_router.get('/health')
 def health():
-    return jsonify(status='ok', service='mealfit-ai')
+    return json_response({'status': 'ok', 'service': 'mealfit-ai'})

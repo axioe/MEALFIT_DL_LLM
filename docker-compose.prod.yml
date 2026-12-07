@@ -67,7 +67,7 @@ services:
       # 서버에 한 번: /opt/mealfit/models/pose-landmarker/ 에 파일을 둔다 (docs/pose-model-card.md 7장). 없으면 자세 분석 화면이 '모델 준비 중'에서 멈춘다
       - ${POSE_LANDMARKER_DIR:-/opt/mealfit/models/pose-landmarker}:/usr/share/nginx/html/models/pose:ro
 
-  # Flask + 자체 LLM(Ollama, D14). backend가 AI_SERVICE_URL(http://ai-service:8000)로만 부르고 외부에는 열지 않는다.
+  # FastAPI(uvicorn) + 자체 LLM(Ollama, D14). backend가 AI_SERVICE_URL(http://ai-service:8000)로만 부르고 외부에는 열지 않는다.
   # 운영 EC2(CPU)는 LLM을 돌리지 않는다 → LLM_BASE_URL이 비어 있으면 AI가 503을 주고 backend는 검수 레시피로 대체한다
   ai-service:
     build: ./ai-service

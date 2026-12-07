@@ -70,7 +70,7 @@
 
 ### 3. 하루 3끼·15분 요리 AI 추천
 - 자체 LLM(Ollama, gemma4:e2b)으로 외부 AI API 없이 추천한다. Colab T4 10건 비교 평가에서 평균 2.4초, 제외 재료 위반 0건으로 1위여서 채택했다.
-- Flask가 1차, Spring이 2차로 검증하고, 실패한 끼니는 검수 레시피 2,481개로 대체한다.
+- AI 서비스(FastAPI)가 1차, Spring이 2차로 검증하고, 실패한 끼니는 검수 레시피 2,481개로 대체한다.
 - 알레르기 계정에는 검수 레시피 최대 3건을 참고 자료로 주는 RAG와, 검증에서 떨어진 응답을 이유와 함께 한 번 더 만드는 LangGraph 재시도를 적용했다.
 - 15분 요리는 고른 재료·시간에 맞는 새 요리를 만든다. 운영의 AI는 팀 GPU PC 연결에 의존하고, 끊기면 하루 식단은 검수 레시피로, 15분 요리는 오류 안내로 처리한다.
 
@@ -100,11 +100,11 @@
 | 프론트엔드 | React 19 · JavaScript · Vite · TanStack Query · Zustand |
 | 백엔드 | Spring Boot 3.5 · Java 21 · JPA · Spring Security(JWT) · Flyway |
 | 데이터베이스 | PostgreSQL 16 + pgvector (운영: Amazon RDS) |
-| AI 서비스 | Flask · Ollama(gemma4:e2b 자체 LLM) · RAG(검수 레시피 참고) · LangGraph · bge-m3 임베딩 검색(구현, 운영 미적용) |
+| AI 서비스 | FastAPI · Ollama(gemma4:e2b 자체 LLM) · RAG(검수 레시피 참고) · LangGraph · bge-m3 임베딩 검색(구현, 운영 미적용) |
 | 인프라 | AWS EC2 · Amazon RDS · Docker Compose · Nginx · Let's Encrypt(HTTPS) |
 | CI/CD · 협업 | GitHub Actions · Jira · GitHub |
 
-브라우저 → Nginx(프론트 정적 파일, `/api` 전달) → Spring Boot → PostgreSQL(RDS)로 요청이 흐르고, 식단·15분 요리 추천은 Spring이 Flask AI 서비스를 호출한 뒤 응답을 다시 검증한다. 외부에 열린 포트는 80·443뿐이다.
+브라우저 → Nginx(프론트 정적 파일, `/api` 전달) → Spring Boot → PostgreSQL(RDS)로 요청이 흐르고, 식단·15분 요리 추천은 Spring이 FastAPI AI 서비스를 호출한 뒤 응답을 다시 검증한다. 외부에 열린 포트는 80·443뿐이다.
 
 ## CI/CD 파이프라인
 

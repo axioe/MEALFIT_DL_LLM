@@ -19,6 +19,7 @@ from mealfit_ai.clients.ollama_client import generate
 from mealfit_ai.schemas.validation import validate_request as validate_quick_request
 from mealfit_ai.services import meal_plan_service
 from mealfit_ai.services.quick_recipe_service import validate_response as validate_quick_response
+from fastapi.testclient import TestClient
 
 TODAY = date(2026, 10, 22)
 QUICK_BODY = {'ingredients': [{'name': '달걀', 'quantity': 4, 'unit': '개', 'expirationDate': '2026-10-25'},
@@ -100,20 +101,20 @@ class AvailabilityTests(unittest.TestCase):
     def setUp(self):
         self.app = create_app({'TESTING': True, 'TODAY': lambda: TODAY, 'GENERATOR': generate,
                                'OCR_PREDICTOR': object(), 'RECEIPT_PREDICTOR': object()})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def send(self):
         start = time.perf_counter()
-        response = self.client.post('/ai/quick-recipes', data=json.dumps(QUICK_BODY, ensure_ascii=False),
-                                    content_type='application/json')
+        response = self.client.post('/ai/quick-recipes', content=json.dumps(QUICK_BODY, ensure_ascii=False),
+                                    headers={'Content-Type': 'application/json'})
         return response, (time.perf_counter() - start) * 1000
 
     def test_LLM_설정이_없으면_즉시_503(self):
-        self.app.config['LLM_BASE_URL'] = ''
+        self.app.state.config['LLM_BASE_URL'] = ''
         response, ms = self.send()
         RESULTS['LLM 미설정 → 503 응답 시간'] = {'ms': round(ms, 1)}
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json['code'], 'AI_002')
+        self.assertEqual(response.json()['code'], 'AI_002')
         self.assertLess(ms, 200)
 
     def test_LLM_서버가_꺼져_있으면_빠르게_502(self):
@@ -121,18 +122,18 @@ class AvailabilityTests(unittest.TestCase):
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
         probe.close()  # 아무도 듣지 않는 포트
-        self.app.config['LLM_BASE_URL'] = f'http://127.0.0.1:{port}'
+        self.app.state.config['LLM_BASE_URL'] = f'http://127.0.0.1:{port}'
         response, ms = self.send()
         RESULTS['LLM 연결 거부 → 502 응답 시간'] = {'ms': round(ms, 1)}
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json['code'], 'AI_003')
+        self.assertEqual(response.json()['code'], 'AI_003')
         self.assertLess(ms, 3000)
 
     def test_LLM이_응답하지_않으면_제한_시간에_504(self):
         server, conns = hung_server()
         try:
             port = server.getsockname()[1]
-            self.app.config['LLM_BASE_URL'] = f'http://127.0.0.1:{port}'
+            self.app.state.config['LLM_BASE_URL'] = f'http://127.0.0.1:{port}'
             os.environ['LLM_TIMEOUT_SECONDS'] = '1'
             response, ms = self.send()
         finally:
@@ -142,7 +143,7 @@ class AvailabilityTests(unittest.TestCase):
                 c.close()
         RESULTS['LLM 무응답(제한 1초) → 504 응답 시간'] = {'ms': round(ms, 1)}
         self.assertEqual(response.status_code, 504)
-        self.assertEqual(response.json['code'], 'AI_005')
+        self.assertEqual(response.json()['code'], 'AI_005')
         self.assertGreaterEqual(ms, 900)
         self.assertLess(ms, 2500)
 
@@ -152,25 +153,25 @@ class SecurityTests(unittest.TestCase):
     def setUp(self):
         self.app = create_app({'TESTING': True, 'TODAY': lambda: TODAY, 'GENERATOR': generate,
                                'OCR_PREDICTOR': object(), 'RECEIPT_PREDICTOR': object()})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def test_1MB를_넘는_본문은_413(self):
         big = dict(QUICK_BODY, note='가' * (1024 * 1024))
-        response = self.client.post('/ai/quick-recipes', data=json.dumps(big, ensure_ascii=False),
-                                    content_type='application/json')
+        response = self.client.post('/ai/quick-recipes', content=json.dumps(big, ensure_ascii=False),
+                                    headers={'Content-Type': 'application/json'})
         self.assertEqual(response.status_code, 413)
 
     def test_알_수_없는_필드는_LLM에_넘기지_않고_400(self):
         body = dict(QUICK_BODY, email='leak@example.test', userId=7)
-        response = self.client.post('/ai/quick-recipes', data=json.dumps(body), content_type='application/json')
+        response = self.client.post('/ai/quick-recipes', content=json.dumps(body), headers={'Content-Type': 'application/json'})
         self.assertEqual(response.status_code, 400)
 
     def test_오류_응답과_로그에_내부_주소와_요청_원문이_남지_않는다(self):
-        self.app.config['LLM_BASE_URL'] = 'http://internal-llm-host.local:11434'
+        self.app.state.config['LLM_BASE_URL'] = 'http://internal-llm-host.local:11434'
         with self.assertLogs('mealfit_ai.clients.ollama_client', level='WARNING') as logs:
-            response = self.client.post('/ai/quick-recipes', data=json.dumps(QUICK_BODY, ensure_ascii=False),
-                                        content_type='application/json')
-        body = response.get_data(as_text=True)
+            response = self.client.post('/ai/quick-recipes', content=json.dumps(QUICK_BODY, ensure_ascii=False),
+                                        headers={'Content-Type': 'application/json'})
+        body = response.text
         joined = ' '.join(logs.output)
         self.assertIn(response.status_code, (502, 504))
         for secret in ('internal-llm-host', '11434', '달걀', '양파'):

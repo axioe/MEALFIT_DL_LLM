@@ -10,6 +10,7 @@ from mealfit_ai.clients.ollama_client import generate
 from mealfit_ai.errors import ServiceError
 from mealfit_ai.services.quick_recipe_service import validate_response
 from mealfit_ai.schemas.validation import validate_request
+from fastapi.testclient import TestClient
 
 TODAY = date(2026, 10, 22)
 BODY = {'ingredients': [{'name': '달걀', 'quantity': 4, 'unit': '개', 'expirationDate': '2026-10-25'},
@@ -28,28 +29,28 @@ class ServiceTests(unittest.TestCase):
             self.calls.append(request)
             return json.dumps(RESPONSE, ensure_ascii=False)
         self.app = create_app({'TESTING': True, 'LLM_BASE_URL': '', 'GENERATOR': fake, 'TODAY': lambda: TODAY})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def send(self, body):
-        return self.client.post('/ai/quick-recipes', data=json.dumps(body, ensure_ascii=False), content_type='application/json')
+        return self.client.post('/ai/quick-recipes', content=json.dumps(body, ensure_ascii=False), headers={'Content-Type': 'application/json'})
 
     def test_health_without_llm(self):
-        self.assertEqual(self.client.get('/health').json, {'status': 'ok', 'service': 'mealfit-ai'})
+        self.assertEqual(self.client.get('/health').json(), {'status': 'ok', 'service': 'mealfit-ai'})
         self.assertFalse(self.calls)
 
     def test_success_and_exact_unit_conversion(self):
         response = self.send(BODY)
         self.assertEqual(response.status_code, 200)
-        onion = response.json['recipes'][0]['ingredients'][1]
+        onion = response.json()['recipes'][0]['ingredients'][1]
         self.assertEqual(onion['inventory']['quantity'], '300')
         self.assertEqual(onion['inventory']['unit'], 'g')
-        self.assertEqual(response.json['source'], 'AI_GENERATED')
+        self.assertEqual(response.json()['source'], 'AI_GENERATED')
 
     def test_invalid_json(self):
-        self.assertEqual(self.client.post('/ai/quick-recipes', data='{', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post('/ai/quick-recipes', content='{', headers={'Content-Type': 'application/json'}).status_code, 400)
 
     def test_wrong_content_type(self):
-        self.assertEqual(self.client.post('/ai/quick-recipes', data='{}').status_code, 415)
+        self.assertEqual(self.client.post('/ai/quick-recipes', content='{}').status_code, 415)
 
     def test_invalid_input_cases(self):
         for field, value in [('ingredients', []), ('selectedIngredients', []), ('selectedIngredients', ['없는 재료']),
@@ -68,7 +69,7 @@ class ServiceTests(unittest.TestCase):
 
     def test_decimal_number_precision(self):
         raw = json.dumps(BODY).replace('"quantity": 4', '"quantity": 0.125')
-        response = self.client.post('/ai/quick-recipes', data=raw, content_type='application/json')
+        response = self.client.post('/ai/quick-recipes', content=raw, headers={'Content-Type': 'application/json'})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.calls[0]['ingredients'][0]['quantity'], '0.125')
 
@@ -85,7 +86,7 @@ class ServiceTests(unittest.TestCase):
                      lambda x: x['recipes'][0].update(steps=[]), lambda x: x['recipes'][0]['ingredients'][0].update(quantity='0'),
                      lambda x: x['recipes'][0].update(servings=True)]:
             response = copy.deepcopy(RESPONSE); edit(response)
-            self.app.config['GENERATOR'] = lambda *_: json.dumps(response)
+            self.app.state.config['GENERATOR'] = lambda *_: json.dumps(response)
             self.assertEqual(self.send(BODY).status_code, 502)
 
     def test_missing_ingredient_and_unit_mismatch(self):
@@ -104,25 +105,25 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(self.send(body).status_code, 502)
 
     def test_invalid_ai_json(self):
-        self.app.config['GENERATOR'] = lambda *_: '비밀 예외 내용'
+        self.app.state.config['GENERATOR'] = lambda *_: '비밀 예외 내용'
         response = self.send(BODY)
         self.assertEqual(response.status_code, 502)
-        self.assertNotIn('비밀', response.get_data(as_text=True))
+        self.assertNotIn('비밀', response.text)
 
     def test_error_format_does_not_leak(self):
         def fail(*_):
             raise RuntimeError('secret-value')
-        self.app.config['GENERATOR'] = fail
+        self.app.state.config['GENERATOR'] = fail
         response = self.send(BODY)
         self.assertEqual(response.status_code, 500)
-        self.assertEqual(set(response.json), {'status', 'code', 'message', 'errors', 'timestamp'})
-        self.assertNotIn('secret-value', response.get_data(as_text=True))
+        self.assertEqual(set(response.json()), {'status', 'code', 'message', 'errors', 'timestamp'})
+        self.assertNotIn('secret-value', response.text)
 
     def test_missing_llm_url(self):
-        self.app.config['GENERATOR'] = generate
+        self.app.state.config['GENERATOR'] = generate
         response = self.send(BODY)
         self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.json['code'], 'AI_002')
+        self.assertEqual(response.json()['code'], 'AI_002')
 
     @patch('mealfit_ai.clients.ollama_client.post')
     def test_ollama_structured_output_and_timeout_config(self, post):
@@ -140,19 +141,19 @@ class ServiceTests(unittest.TestCase):
 
     @patch('mealfit_ai.clients.ollama_client.post', side_effect=socket.timeout('secret-url'))
     def test_timeout_is_safe(self, _post):
-        self.app.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.config['GENERATOR'] = generate
+        self.app.state.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.state.config['GENERATOR'] = generate
         response = self.send(BODY)
         self.assertEqual(response.status_code, 504)
-        self.assertNotIn('secret-url', response.get_data(as_text=True))
+        self.assertNotIn('secret-url', response.text)
 
     @patch('mealfit_ai.clients.ollama_client.post', side_effect=RuntimeError('secret-url'))
     def test_upstream_failure(self, _post):
-        self.app.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.config['GENERATOR'] = generate
+        self.app.state.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.state.config['GENERATOR'] = generate
         self.assertEqual(self.send(BODY).status_code, 502)
 
     @patch('mealfit_ai.clients.ollama_client.post', return_value={'message': {'content': ''}})
     def test_empty_llm_content_is_upstream_failure(self, _post):
-        self.app.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.config['GENERATOR'] = generate
+        self.app.state.config['LLM_BASE_URL'] = 'http://llm.test:11434'; self.app.state.config['GENERATOR'] = generate
         self.assertEqual(self.send(BODY).status_code, 502)
 
     def test_unknown_fields_and_routes(self):
@@ -176,12 +177,12 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(result['status'], 'SUFFICIENT')
 
     def test_size_limit(self):
-        self.app.config['MAX_CONTENT_LENGTH'] = 10
+        self.app.state.config['MAX_CONTENT_LENGTH'] = 10
         self.assertEqual(self.send(BODY).status_code, 413)
 
     @patch('mealfit_ai.clients.ollama_client.post')
     def test_ollama_http_errors(self, post):
-        self.app.config.update(LLM_BASE_URL='http://llm.test:11434', GENERATOR=generate)
+        self.app.state.config.update(LLM_BASE_URL='http://llm.test:11434', GENERATOR=generate)
         cases = [(urllib.error.HTTPError('u', 404, 'model not found secret-detail', None, None), 502),
                  (urllib.error.HTTPError('u', 500, 'secret-detail', None, None), 502),
                  (urllib.error.URLError(ConnectionRefusedError('secret-detail')), 502),
@@ -190,13 +191,13 @@ class ServiceTests(unittest.TestCase):
             post.side_effect = error
             response = self.send(BODY)
             self.assertEqual(response.status_code, status)
-            self.assertNotIn('secret-detail', response.get_data(as_text=True))
+            self.assertNotIn('secret-detail', response.text)
 
     def test_default_model_is_self_hosted_gemma(self):
         import os
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop('LLM_MODEL', None)
-            self.assertEqual(create_app({'OCR_PREDICTOR': object(), 'RECEIPT_PREDICTOR': object()}).config['LLM_MODEL'],
+            self.assertEqual(create_app({'OCR_PREDICTOR': object(), 'RECEIPT_PREDICTOR': object()}).state.config['LLM_MODEL'],
                              'gemma4:e2b')
 
     @patch('mealfit_ai.clients.ollama_client.post', side_effect=socket.timeout('secret-prompt-and-url'))
