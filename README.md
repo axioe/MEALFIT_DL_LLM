@@ -2,19 +2,17 @@
 
 냉장고 재고를 기반으로 AI가 3끼 식단을 추천하고, 장보기 → 조리 → 섭취 기록까지 한 흐름으로 연결하는 식단 관리 웹 서비스.
 
-> **심화 단계 저장소 (MEALFIT_DL_LLM).** 1차 프로젝트 [axioe/MealFit](https://github.com/axioe/MealFit)의 main(2026-11-13, MVC 정리 완료)을 이력째 옮겨 와서 DL·LLM 심화 작업을 이어 간다. 운영 배포 중이며 `main` 머지가 곧 EC2 자동 배포다. AI 도구 작업 규칙은 [AGENTS.md](AGENTS.md)를 따른다.
-
-> 발표: 2026-10-23 (금) · 시연 범위: 회원가입·프로필 → 냉장고 재고 등록 → AI 3끼 추천과 서버 검증 → 확정과 장보기 목록 → 조리 차감·취소 복원 → 섭취 기록 → 대시보드
+> 1차 프로젝트 [axioe/MealFit](https://github.com/axioe/MealFit)을 이어, 자체 LLM·RAG·사진/영수증 인식·자세 판별 등 DL·LLM 기능을 더한 심화 단계 저장소다.
+> **서비스 주소: https://mealfitdl.duckdns.org** (HTTPS) · 운영 배포 중
 
 ## 목차
 
 1. [핵심 성과](#핵심-성과)
 2. [팀 구성](#팀-구성)
 3. [작업 파이프라인](#작업-파이프라인)
-4. [구현 기능](#구현-기능)
-5. [폴더 구조 (MVC)](#폴더-구조-mvc)
-6. [배포 (AWS EC2)](#배포-aws-ec2)
-
+4. [핵심 구현 기능](#핵심-구현-기능)
+5. [시스템 구성](#시스템-구성)
+6. [CI/CD 파이프라인](#cicd-파이프라인)
 
 ## 핵심 성과
 
@@ -46,14 +44,13 @@
 - GitHub Actions CI/CD를 구성하고 운영 반영을 맡았다. 머지 전에 운영 DB 스냅샷을 만들고 Flyway 마이그레이션을 관리했다.
 - 테스트는 통과했는데 EC2 자동 배포가 SSH 단계에서 4회 연속 실패한 문제를, 보안 그룹 22번 포트 개방과 키 인증 전용 설정으로 해결했다. 이후 `main` 머지 시 자동 배포가 성공한다.
 
-
 ## 작업 파이프라인
 
 ![MealFit 작업 파이프라인](docs/images/work-pipeline.png)
 
-기획(PRD·WBS) → 설계(TRD·SDD·ERD) → 개발(`feature/*` → `develop`) → CI 검사 → `main` 머지 시 EC2 자동 배포 → 테스트·운영 순서로 진행하고, 테스트에서 찾은 문제는 Jira 이슈로 등록해 설계 단계로 되돌린다. 배포는 [배포 (AWS EC2)](#배포-aws-ec2)를 참고한다.
+기획(PRD·WBS) → 설계(TRD·SDD·ERD) → 개발(`feature/*` → `develop`) → CI 검사 → `main` 머지 시 EC2 자동 배포 → 테스트·운영 순서로 진행하고, 테스트에서 찾은 문제는 Jira 이슈로 등록해 설계 단계로 되돌린다. CI/CD는 [CI/CD 파이프라인](#cicd-파이프라인)에 정리했다.
 
-## 구현 기능
+## 핵심 구현 기능
 
 냉장고 재고를 기준으로 **프로필·알레르기 → 재고 등록 → AI 식단 추천 → 장보기 → 조리 → 섭취 기록**이 이어지고, 운동 루틴과 자세 피드백이 더해진다. 수치는 중간보고(v36)의 검증 결과이며, 측정하지 않은 항목은 측정하지 않았다고 적었다.
 
@@ -94,76 +91,39 @@
 ### 7. 통합 검색
 - 회원 데이터 6개 대상(비로그인은 레시피·운동)을 한 번에 검색한다. 검색어는 정리하고 와일드카드는 이스케이프하며, 같은 재료의 이름과 별칭까지 넓혀 찾는다.
 
+## 시스템 구성
 
-## 폴더 구조 (MVC)
+| 영역 | 사용 기술 |
+|---|---|
+| 프론트엔드 | React 19 · JavaScript · Vite · TanStack Query · Zustand |
+| 백엔드 | Spring Boot 3.5 · Java 21 · JPA · Spring Security(JWT) · Flyway |
+| 데이터베이스 | PostgreSQL 16 + pgvector (운영: Amazon RDS) |
+| AI 서비스 | Flask · Ollama(gemma4:e2b 자체 LLM) · RAG(bge-m3 임베딩) · LangGraph |
+| 인프라 | AWS EC2 · Amazon RDS · Docker Compose · Nginx · Let's Encrypt(HTTPS) |
+| CI/CD · 협업 | GitHub Actions · Jira · GitHub |
 
-세 서비스 모두 **Controller(요청 처리) → Model(비즈니스 로직·데이터) → View(응답·화면)** 로 나눈다.
+브라우저 → Nginx(프론트 정적 파일, `/api` 전달) → Spring Boot → PostgreSQL(RDS)로 요청이 흐르고, 식단·15분 요리 추천은 Spring이 Flask AI 서비스를 호출한 뒤 응답을 다시 검증한다. 외부에 열린 포트는 80·443뿐이다.
 
-```
-MealFit/
-├─ backend/                       Spring Boot (REST API, 도메인 로직, 서버 검증)
-│  └─ src/main/java/com/mealfit/
-│     ├─ global/                  security(JWT), exception, config, common(BaseTimeEntity, StatusTransition), web(@CurrentUserId)
-│     └─ domain/{도메인}/          모든 도메인이 같은 하위 구조
-│        ├─ controller/           REST 컨트롤러 (Controller)
-│        ├─ service/              비즈니스 로직·검증, 다른 도메인과 맞물리는 인터페이스
-│        ├─ repository/           Spring Data JPA
-│        ├─ entity/               JPA 엔티티와 상태 enum (Model)
-│        ├─ model/                DB에 저장하지 않는 값 객체 (Quantity, CookingPlan, UserDietProfile …)
-│        ├─ dto/                  요청·응답 (View로 나가는 모양)
-│        └─ client/ config/ exception/   외부 AI 호출, 설정, 도메인 예외 (필요한 도메인만)
-│        도메인: auth, user, inventory, mealplan, recipe, shopping, cooking, intake, workout, ai
-├─ backend/src/main/resources/db/migration/postgresql/   V1–V7, V9–V20 (V8은 db/vendor/postgresql/)
-├─ ai-service/                    Python Flask + 자체 LLM(Ollama)
-│  ├─ app.py                      실행 진입점 (python app.py)
-│  ├─ mealfit_ai/
-│  │  ├─ __init__.py              create_app (설정·Blueprint·오류 처리 등록)
-│  │  ├─ controllers/             /health, /ai/quick-recipes, /ai/meal-plans 라우트와 오류 응답 (Controller)
-│  │  ├─ services/                15분 요리·하루 식단 프롬프트와 응답 검증 (Model)
-│  │  ├─ schemas/                 요청 본문 검증
-│  │  ├─ clients/                 자체 LLM(Ollama)·자세 판별 모델 호출
-│  │  └─ errors.py
-│  └─ tests/
-├─ frontend/                      React + JavaScript + Vite
-│  ├─ src/
-│  │  ├─ api/                     서버 요청 함수만 (client.js: axios·토큰·401 재발급, queryKeys.js, mocks/) — Model(데이터)
-│  │  ├─ models/                  화면 로직·검증 규칙 순수 함수 (조리·장보기·추천·프로필 폼 …) — Model(규칙)
-│  │  ├─ stores/                  authStore.js (Zustand, 로그인 세션) — Model(상태)
-│  │  ├─ hooks/                   TanStack Query 훅: 불러오기·저장·캐시 갱신 흐름 — Controller
-│  │  ├─ pages/                   화면 단위 (Dashboard, Recommend, Fridge, Shopping, MyPage …) — View
-│  │  ├─ components/              layout/ common/ dashboard/ profile/ recommend/ shopping/ — View
-│  │  │  └─ prototype/            아직 연결하지 않은 디자인 시안 (어디서도 import하지 않음)
-│  │  ├─ routes/                  router.jsx (페이지별 지연 로딩), RequireAuth
-│  │  └─ lib/                     enums.js, labels.js, 날짜·기한·숫자 형식, queryClient
-│  └─ tests/                      Node 기본 테스트 (*.test.mjs, models/ 대상)
-├─ AGENTS.md                      AI 도구 작업 규칙
-├─ docs/                          보조 문서 (quick-ai.md: 15분 요리 AI 계약, rds-setup.md: RDS 준비, https-setup.md: HTTPS 적용, troubleshooting.md: 트러블슈팅 기록)
-├─ docker-compose.yml             PostgreSQL (pgvector/pgvector:pg16)
-├─ docker-compose.prod.yml        운영(EC2) 구성 (DB는 RDS)
-├─ docker-compose.ci.yml          CI 통합 검사용 (운영 구성 + PostgreSQL 컨테이너)
-└─ .env.example, .env.prod.example
-```
+## CI/CD 파이프라인
 
-## 배포 (AWS EC2)
+`main`에 머지되면 테스트와 통합 검사를 거쳐 EC2에 자동 배포된다. 전체 약 10분이 걸린다.
 
-**서비스 주소: https://mealfitdl.duckdns.org** (HTTPS, Let's Encrypt — [docs/https-setup.md](docs/https-setup.md))
-
-EC2 한 대에서 Docker Compose로 frontend(nginx) · backend(Spring) · ai-service를 띄우고, DB는 Amazon RDS for PostgreSQL 16(+pgvector)을 쓴다. 외부에 열리는 포트는 80·443뿐이고(80은 HTTPS로 넘김·인증서 갱신용), nginx가 `/api`를 Spring으로 넘긴다. RDS 준비 절차는 [docs/rds-setup.md](docs/rds-setup.md).
-
-### 자동 배포 (GitHub Actions)
-
-> **운영 중 (2026-11-20 재개).** 저장소 변수 `DEPLOY_ENABLED=true`라서 **`main` 머지 = EC2 자동 배포**다. 변수를 끄면 테스트·빌드만 돈다.
-
-`main`에 push(PR 머지 포함)되고 통합 검사까지 통과하면 EC2에 자동 배포된다. 전체 약 10분.
+| 단계 | 내용 |
+|---|---|
+| 1. 병렬 검사 | backend 테스트 · frontend lint·build · ai-service 테스트 |
+| 2. 통합 검사 | PostgreSQL 16 + pgvector 컨테이너에 Flyway 마이그레이션을 적용해 스키마·검색 쿼리 확인 |
+| 3. 배포 | EC2에서 최신 코드를 받아 Docker Compose로 다시 띄움 |
+| 4. 배포 확인 | 서버 화면·API 응답을 직접 확인한 뒤 완료로 판단 |
 
 | 이벤트 | 테스트 | 배포 |
 |---|---|---|
 | PR (`main` 대상) | ✅ | ❌ |
 | `main` push (PR 머지) | ✅ | ✅ (테스트 통과 시) |
-| Actions → CI → **Run workflow** (`main`) | ✅ | ✅ 코드 변경 없이 다시 배포할 때 |
+| 수동 실행 (Run workflow) | ✅ | ✅ 코드 변경 없이 다시 배포할 때 |
 
-- **운영 반영은 PL만 한다.** develop → main 머지 전에 운영 RDS 수동 스냅샷(`mealfit-before-release-YYYYMMDD`)을 만들고 최근 3개만 남긴다 (최근 배포 2026-12-01, main `c5d4e08`)
-- 배포 결과는 Actions 탭의 `deploy (EC2)`에서 본다. **헬스체크가 실패해도 이미 새 컨테이너로 교체된 뒤라, 서버가 직전 버전으로 자동 복구되지는 않는다.** 실패하면 서버 로그를 확인하고 바로 고친다
-- **`main`에 머지되는 순간 새 Flyway 마이그레이션이 운영 DB에 적용된다.** 이미 머지된 `V*.sql`은 수정하지 않는다
-- 설정: `.github/workflows/ci.yml`의 `deploy` 작업. 서버 IP는 `EC2_HOST`(파일 안), SSH 키는 Secret `EC2_SSH_KEY`
-- 서버의 `.env`(DB 비밀번호, JWT 키 등)는 git이 무시하는 파일이라 배포해도 바뀌지 않는다. 새 환경 변수가 생기면 서버에 직접 추가한다
+- **테스트를 통과해야만 배포된다.** 검사가 하나라도 실패하면 배포 단계로 넘어가지 않는다.
+- **`main`에는 `develop` 또는 hotfix 브랜치의 PR만 받는다.** 다른 브랜치에서 온 PR은 검사에서 막는다.
+- **운영 반영은 PL이 맡는다.** 머지 전에 운영 DB(RDS) 스냅샷을 만들고 최근 3개만 남긴다.
+- **DB 변경은 Flyway로 관리한다.** `main`에 머지되는 순간 새 마이그레이션이 운영 DB에 적용되므로, 이미 머지된 마이그레이션 파일은 수정하지 않는다.
+- **트러블슈팅:** 테스트는 통과했는데 EC2 자동 배포가 SSH 단계에서 4회 연속 실패한 적이 있다. 오류 메시지로 원인을 확인하고 보안 그룹 22번 포트를 열되 키 인증만 허용해 해결했다. 코드뿐 아니라 실행 환경까지 검증해야 배포 성공을 보장할 수 있다는 점을 배웠다.
+- **한계:** 헬스체크가 실패해도 이미 새 컨테이너로 교체된 뒤라 직전 버전으로 자동 복구되지는 않는다. 실패하면 서버 로그를 확인해 바로 수정한다.
