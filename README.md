@@ -6,6 +6,17 @@
 
 > 발표: 2026-10-23 (금) · 시연 범위: 회원가입·프로필 → 냉장고 재고 등록 → AI 3끼 추천과 서버 검증 → 확정과 장보기 목록 → 조리 차감·취소 복원 → 섭취 기록 → 대시보드
 
+## 목차
+
+1. [핵심 성과](#핵심-성과)
+2. [팀 구성](#팀-구성)
+3. [작업 파이프라인](#작업-파이프라인)
+4. [구현 상태](#구현-상태-2026-12-02-로컬-작업-브랜치-기준)
+5. [개요서와 달라진 점](#개요서와-달라진-점)
+6. [폴더 구조 (MVC)](#폴더-구조-mvc)
+7. [배포 (AWS EC2)](#배포-aws-ec2)
+
+
 ## 핵심 성과
 
 > 김영현(PL) 담당 범위 기준. 수치는 테스트 결과서(2026-11-27)와 CI 실행 결과에서 가져왔다.
@@ -16,11 +27,26 @@
 - **테스트를 통과해야만 배포된다.** backend · frontend · ai-service 검사와 PostgreSQL 통합 검사를 모두 통과해야 `main` 머지가 EC2 자동 배포로 이어진다.
 - **DB를 MariaDB에서 PostgreSQL 16(+pgvector)으로 전환**하고 운영은 Amazon RDS로 구성했다. 서비스는 HTTPS(Let's Encrypt)로 운영한다.
 
-## PL 역할
+## 팀 구성
 
-- 백엔드 공통 구조(`global/*`: JWT 보안, 예외 처리, 설정)와 프론트 공통 구조(`api/client.js`, 라우팅, 레이아웃) 설계
-- 요구사항 ID와 Jira 이슈를 연결해 추적하고, `feature/*` → `develop` → `main` 브랜치 규칙·커밋 컨벤션·코드 리뷰 기준 수립
-- GitHub Actions CI/CD 구성과 운영 반영 담당 (머지 전 운영 DB 스냅샷 생성, Flyway 마이그레이션 관리)
+6인 팀 프로젝트. 역할은 발표 자료(2026-10-23)와 저장소의 담당 영역을 기준으로 정리했다.
+
+| 팀원 | 역할 | 구현한 기능 |
+|---|---|---|
+| **김영현** | PL · 프로젝트 리딩, 아키텍처 설계 | 백엔드 공통 구조(`global/*`: JWT 보안, 예외 처리, 설정), 프론트 공통 구조(`api/client.js`, 라우팅, 레이아웃), 배포·CI/CD, 코드 리뷰 |
+| 백가연 | PM · 기획 총괄, 요구사항 명세 | API 명세(Swagger) 관리, QA 시나리오, 발표 자료 |
+| 김수현 | 냉장고 재고 연동 시스템 | 스마트 냉장고(입고·조정·폐기·이력) API와 화면, 식단 추천·장보기·레시피 상세 화면, 공통 컴포넌트 |
+| 박희진 | 조리·자동 장보기, AI 서비스 | Flask + 자체 LLM 기반 AI 서비스, 백엔드 AI 연동, AI 추천 진행·실패 안내 화면 |
+| 유지훈 | 헬스 운동 루틴 AI | 운동 추천·루틴·기록, 장보기·조리·레시피·식단 도메인과 서버 검증(조리 이중 차감 방지) |
+| 최원석 | 데이터 통합 기록 | 로그인·회원가입·마이페이지, 섭취 기록, 대시보드 API, 캘린더·체중 |
+
+### 김영현(PL)이 한 일
+
+- 백엔드·프론트 공통 구조를 설계해 팀원이 같은 틀 위에서 기능을 구현하도록 했다.
+- 요구사항 ID와 Jira 이슈를 연결해 추적하고, `feature/*` → `develop` → `main` 브랜치 규칙·커밋 컨벤션·코드 리뷰 기준을 세웠다.
+- GitHub Actions CI/CD를 구성하고 운영 반영을 맡았다. 머지 전에 운영 DB 스냅샷을 만들고 Flyway 마이그레이션을 관리했다.
+- 테스트는 통과했는데 EC2 자동 배포가 SSH 단계에서 4회 연속 실패한 문제를, 보안 그룹 22번 포트 개방과 키 인증 전용 설정으로 해결했다. 이후 `main` 머지 시 자동 배포가 성공한다.
+
 
 ## 작업 파이프라인
 
@@ -147,14 +173,3 @@ main push ─▶ backend (test) ─┐
 - **`main`에 머지되는 순간 새 Flyway 마이그레이션이 운영 DB에 적용된다.** 머지 전에 로컬에서 꼭 확인하고, 이미 머지된 `V*.sql`은 수정하지 않는다
 - 설정: `.github/workflows/ci.yml`의 `deploy` 작업. 서버 IP는 `EC2_HOST`(파일 안), SSH 키는 Secret `EC2_SSH_KEY`
 - 서버의 `.env`(DB 비밀번호, JWT 키 등)는 git이 무시하는 파일이라 배포해도 바뀌지 않는다. 새 환경 변수가 생기면 서버에 직접 추가한다
-
-## 담당 영역
-
-| 담당 | 백엔드 | 프론트엔드 |
-|---|---|---|
-| 김영현 (PL) | `global/*`, 배포·CI, 리뷰 | 공통 구조 (`api/client.js`, `routes`, `components/layout`) |
-| 백가연 (PM) | API 명세(Swagger) 관리, QA 시나리오 | |
-| 김수현 | **스마트 냉장고** `domain/inventory` | **스마트 냉장고** `pages/FridgePage`, `pages/Recommend·Shopping·RecipeDetail` 화면, `components/common` |
-| 박희진 | `ai-service/` (Flask + 자체 LLM), `domain/ai` 연동 | |
-| 유지훈 | **운동** (Phase 1), `domain/shopping·cooking·recipe·mealplan`, 서버 검증 | **운동** `pages/WorkoutPage` |
-| 최원석 | **로그인·회원가입·마이페이지** `domain/auth`, `domain/user`, `domain/intake`, 대시보드 API | `pages/LoginPage`, `pages/SignupPage`, `pages/MyPage`, `pages/DashboardPage`, (Phase 1) 캘린더·체중 |
