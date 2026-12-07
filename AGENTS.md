@@ -197,7 +197,7 @@ cd ai-service && python -m pip install -r requirements-test.txt && python -m uni
 
 블랙박스(화면·API) 테스트는 e2e/README.md를 따른다(Playwright, 로컬 백엔드 + H2, 운영 미연결). 기본 실행은 LLM이 꺼져 있고, LLM이 필요한 케이스(BB-RA-03)는 `E2E_LLM=1`로 돌린다. `test` 프로필은 백엔드의 AI 호출(`FlaskMealPlanAiClient`, `@Profile("!test")`)이 꺼져 있으니 LLM 확인에는 다른 프로필을 쓴다.
 
-로컬 실행 방법(DB, .env, 포트)은 README의 "로컬 실행"을 따른다.
+로컬 실행 방법(DB, .env, 포트)은 docs/local-setup.md를 따른다.
 
 ## 7. 보안 · 금지 사항
 
