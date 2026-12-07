@@ -62,8 +62,8 @@
 | 원인 | Windows용 PostgreSQL에 pgvector가 없다. |
 | 시도한 방법 | 기록 없음. 주의: V8을 건너뛴 DB에서 spring.flyway.locations 줄만 지우면, V9 이후가 이미 적용돼 있어 Flyway 검증 오류로 실행되지 않는다. |
 | 해결 | 로컬 .env에 spring.flyway.locations=classpath:db/migration/postgresql 을 넣어 V8을 건너뛴다. 벡터 검색이 필요하면 pgvector/pgvector:pg16으로 DB를 새로 만들어 연결한다. |
-| 재발 방지 | README "로컬 실행"에 주의사항을 적음 |
-| 관련 | README.md |
+| 재발 방지 | 로컬 실행 문서(docs/local-setup.md)에 주의사항을 적음 |
+| 관련 | docs/local-setup.md |
 
 ### TS-20261124-02 오전 9시 전에 날짜가 하루 밀림
 
