@@ -5,6 +5,8 @@
 > 1차 프로젝트 [axioe/MealFit](https://github.com/axioe/MealFit)을 이어, 자체 LLM·RAG·사진/영수증 인식·자세 판별 등 DL·LLM 기능을 더한 심화 단계 저장소다.
 > **서비스 주소: https://mealfitdl.duckdns.org** (HTTPS) · 운영 배포 중
 
+> 로컬에서 실행하려면 [docs/local-setup.md](docs/local-setup.md)를 본다.
+
 ## 목차
 
 1. [핵심 성과](#핵심-성과)
@@ -21,7 +23,7 @@
 - **194건 자동화 테스트, 실패 0건.** 단위 102 · 컴포넌트 53 · PostgreSQL 통합 6 · 비기능 33건을 JUnit5·Mockito·MockMvc·pytest로 작성했고, 테스트 중 찾은 결함 1건(허용 길이를 넘긴 입력이 400이 아닌 500으로 응답)은 수정 후 전체 회귀로 다시 확인했다.
 - **LLM이 꺼져도 추천이 멈추지 않는다.** AI 호출이 실패·지연되면 검수 레시피 2,481개로 대체하고, 하루 3끼 추천 응답 시간은 p95 563ms(기준 15초)로 측정했다. LLM 무응답은 제한 시간(약 1초)에 504로 끝나도록 검증했다.
 - **알레르기 차단을 테스트로 고정.** 식약처 19종 + 예고 4종(총 23종)과 같은 계열 확장(우유 → 치즈·버터 등), '확인 필요' 재료까지 추천에서 제외하는 규칙을 컴포넌트 테스트로 검증했다.
-- **테스트를 통과해야만 배포된다.** backend · frontend · ai-service 검사와 PostgreSQL 통합 검사를 모두 통과해야 `main` 머지가 EC2 자동 배포로 이어진다.
+- **테스트를 통과해야만 배포된다.** backend · frontend · ai-service 검사와 통합 검사(docker compose)를 모두 통과해야 `main` 머지가 EC2 자동 배포로 이어진다.
 - **DB를 MariaDB에서 PostgreSQL 16(+pgvector)으로 전환**하고 운영은 Amazon RDS로 구성했다. 서비스는 HTTPS(Let's Encrypt)로 운영한다.
 
 ## 팀 구성
@@ -98,7 +100,7 @@
 | 프론트엔드 | React 19 · JavaScript · Vite · TanStack Query · Zustand |
 | 백엔드 | Spring Boot 3.5 · Java 21 · JPA · Spring Security(JWT) · Flyway |
 | 데이터베이스 | PostgreSQL 16 + pgvector (운영: Amazon RDS) |
-| AI 서비스 | Flask · Ollama(gemma4:e2b 자체 LLM) · RAG(bge-m3 임베딩) · LangGraph |
+| AI 서비스 | Flask · Ollama(gemma4:e2b 자체 LLM) · RAG(검수 레시피 참고) · LangGraph · bge-m3 임베딩 검색(구현, 운영 미적용) |
 | 인프라 | AWS EC2 · Amazon RDS · Docker Compose · Nginx · Let's Encrypt(HTTPS) |
 | CI/CD · 협업 | GitHub Actions · Jira · GitHub |
 
@@ -111,7 +113,7 @@
 | 단계 | 내용 |
 |---|---|
 | 1. 병렬 검사 | backend 테스트 · frontend lint·build · ai-service 테스트 |
-| 2. 통합 검사 | PostgreSQL 16 + pgvector 컨테이너에 Flyway 마이그레이션을 적용해 스키마·검색 쿼리 확인 |
+| 2. 통합 검사 | 운영과 같은 구성으로 전체 컨테이너를 띄워 화면·API 응답 확인(`main` 대상 PR·push). PostgreSQL 마이그레이션·엔티티 검증은 backend 테스트에서 수행 |
 | 3. 배포 | EC2에서 최신 코드를 받아 Docker Compose로 다시 띄움 |
 | 4. 배포 확인 | 서버 화면·API 응답을 직접 확인한 뒤 완료로 판단 |
 
