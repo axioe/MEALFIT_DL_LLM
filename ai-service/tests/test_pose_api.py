@@ -11,6 +11,7 @@ import numpy as np
 from mealfit_ai import create_app
 from mealfit_ai.clients.pose_model_client import PoseModelClient
 from tests.pose_fixtures import front_raise, hold, to_frames, write_json, write_logreg_model_dir
+from fastapi.testclient import TestClient
 
 URL = '/ai/pose/analyze'
 EXERCISE = '프런트 레이즈'
@@ -21,7 +22,7 @@ class PoseApiTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         write_logreg_model_dir(self.tmp.name, EXERCISE,
                                accuracy=[{'cv': 0.8954, 'external': None}, {'cv': 0.81, 'external': 0.7712}])
-        self.client = self.app().test_client()
+        self.client = TestClient(self.app(), raise_server_exceptions=False)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -37,34 +38,34 @@ class PoseApiTest(unittest.TestCase):
 
     @patch('mealfit_ai.clients.recognition_client.urllib.request.urlopen')
     def test_catalog_and_analysis_delegate_over_the_recognition_connection(self, urlopen):
-        client = self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000', POSE_CLIENT=object()).test_client()
+        client = TestClient(self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000', POSE_CLIENT=object()), raise_server_exceptions=False)
         upstream = urlopen.return_value.__enter__.return_value
         upstream.read.return_value = b'{"modelVersion":"remote","exercises":[]}'
-        self.assertEqual(client.get('/ai/pose/exercises').json['modelVersion'], 'remote')
+        self.assertEqual(client.get('/ai/pose/exercises').json()['modelVersion'], 'remote')
         request = urlopen.call_args.args[0]
         self.assertEqual((request.get_method(), request.full_url),
                          ('GET', 'http://192.0.2.1:18000/ai/pose/exercises'))
         upstream.read.return_value = b'{"status":"OK","repCount":3}'
         payload = self.body()
-        self.assertEqual(client.post(URL, json=payload).json['repCount'], 3)
+        self.assertEqual(client.post(URL, json=payload).json()['repCount'], 3)
         request = urlopen.call_args.args[0]
         self.assertEqual((request.get_method(), request.full_url), ('POST', 'http://192.0.2.1:18000' + URL))
         self.assertEqual(json.loads(request.data), payload)
 
     @patch('mealfit_ai.clients.recognition_client.urllib.request.urlopen', side_effect=TimeoutError)
     def test_remote_timeout_falls_back_and_invalid_input_is_not_sent(self, urlopen):
-        client = self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000').test_client()
+        client = TestClient(self.app(RECOGNITION_BASE_URL='http://192.0.2.1:18000'), raise_server_exceptions=False)
         self.assertEqual(client.post(URL, json={}).status_code, 400)
         urlopen.assert_not_called()
         result = client.post(URL, json=self.body())
-        self.assertEqual((result.status_code, result.json['modelVersion']), (200, 'pose-test'))
+        self.assertEqual((result.status_code, result.json()['modelVersion']), (200, 'pose-test'))
 
     # 반복 3회 영상 → 반복별·조건별 판정, 조건 요약, 정확도, 안내 문구
     def test_success(self):
         with self.assertLogs('mealfit_ai', level='INFO') as logs:
             response = self.client.post(URL, json=self.body())
         self.assertEqual(response.status_code, 200)
-        data = response.json
+        data = response.json()
         self.assertEqual(set(data), {'exercise', 'status', 'retakeCode', 'modelVersion', 'repCount', 'reps',
                                      'conditions', 'notice'})
         self.assertEqual((data['status'], data['retakeCode'], data['modelVersion']), ('OK', None, 'pose-test'))
@@ -92,13 +93,13 @@ class PoseApiTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         write_logreg_model_dir(tmp.name, EXERCISE)
-        client = self.app(POSE_MODEL_DIR=tmp.name).test_client()
-        cond = client.post(URL, json=self.body()).json['conditions'][0]
+        client = TestClient(self.app(POSE_MODEL_DIR=tmp.name), raise_server_exceptions=False)
+        cond = client.post(URL, json=self.body()).json()['conditions'][0]
         self.assertEqual((cond['accuracy'], cond['accuracyBasis']), (None, None))
 
     # 버티기처럼 움직임이 거의 없으면 1회로 판정, 일부 프레임 누락은 보간
     def test_static_and_missing_frames(self):
-        data = self.client.post(URL, json=self.body(hold(), missing={3, 4, 40})).json
+        data = self.client.post(URL, json=self.body(hold(), missing={3, 4, 40})).json()
         self.assertEqual((data['status'], data['repCount']), ('OK', 1))
         self.assertEqual((data['reps'][0]['startFrame'], data['reps'][0]['endFrame']), (0, 74))
         self.assertEqual(data['conditions'][1]['feedback'], '어깨가 귀 쪽으로 올라간 것으로 보여요. 어깨를 아래로 내린 채 움직여 주세요.')
@@ -110,7 +111,7 @@ class PoseApiTest(unittest.TestCase):
                  (self.body(arr, missing=set(range(0, len(arr), 2)) | {1}), 'POSE_NO_PERSON'),
                  (self.body(arr[:10]), 'POSE_TOO_FEW_FRAMES')]
         for body, code in cases:
-            data = self.client.post(URL, json=body).json
+            data = self.client.post(URL, json=body).json()
             self.assertEqual((data['status'], data['retakeCode'], data['repCount'], data['reps'], data['conditions']),
                              ('RETAKE', code, 0, [], []))
 
@@ -132,11 +133,11 @@ class PoseApiTest(unittest.TestCase):
                  with_frame([[None, 0, 0, 1]] + frame[1:])]
         for body in cases:
             response = self.client.post(URL, json=body)
-            self.assertEqual((response.status_code, response.json['code']), (400, 'POSE_001'), body.keys())
+            self.assertEqual((response.status_code, response.json()['code']), (400, 'POSE_001'), body.keys())
         nan = json.dumps(good).replace('0.95', 'NaN', 1)
-        response = self.client.post(URL, data=nan, content_type='application/json')
-        self.assertEqual((response.status_code, response.json['code']), (400, 'POSE_001'))
-        self.assertEqual(self.client.post(URL, data='{', content_type='application/json').status_code, 400)
+        response = self.client.post(URL, content=nan, headers={'Content-Type': 'application/json'})
+        self.assertEqual((response.status_code, response.json()['code']), (400, 'POSE_001'))
+        self.assertEqual(self.client.post(URL, content='{', headers={'Content-Type': 'application/json'}).status_code, 400)
 
     # 900프레임(30fps·30초)은 받고, 3MB를 넘는 본문은 막는다
     def test_size_limits(self):
@@ -144,23 +145,23 @@ class PoseApiTest(unittest.TestCase):
         self.assertEqual(len(body['frames']), 900)
         self.assertEqual(self.client.post(URL, json=body).status_code, 200)
         big = json.dumps(body).encode() + b' ' * (3 * 1024 * 1024)
-        self.assertEqual(self.client.post(URL, data=big, content_type='application/json').status_code, 413)
+        self.assertEqual(self.client.post(URL, content=big, headers={'Content-Type': 'application/json'}).status_code, 413)
 
     def test_unsupported_exercise(self):
         response = self.client.post(URL, json=self.body(exercise='없는 운동'))
-        self.assertEqual((response.status_code, response.json['code']), (400, 'POSE_002'))
+        self.assertEqual((response.status_code, response.json()['code']), (400, 'POSE_002'))
         response = self.client.post(URL, json=self.body(exercise='_replaced'))
-        self.assertEqual(response.json['code'], 'POSE_002')
+        self.assertEqual(response.json()['code'], 'POSE_002')
 
     # 모델 폴더가 없거나 onnxruntime 이 없으면 503 POSE_003, 다른 기능은 그대로
     def test_model_unavailable(self):
-        client = self.app(POSE_MODEL_DIR='').test_client()
+        client = TestClient(self.app(POSE_MODEL_DIR=''), raise_server_exceptions=False)
         response = client.post(URL, json=self.body())
-        self.assertEqual((response.status_code, response.json['code']), (503, 'POSE_003'))
+        self.assertEqual((response.status_code, response.json()['code']), (503, 'POSE_003'))
         self.assertEqual(client.get('/health').status_code, 200)
         with patch.dict(sys.modules, {'mealfit_ai.services.pose_service': None}):
             response = self.client.post(URL, json=self.body())
-        self.assertEqual((response.status_code, response.json['code']), (503, 'POSE_003'))
+        self.assertEqual((response.status_code, response.json()['code']), (503, 'POSE_003'))
 
     # manifest 의 sha256 과 파일 내용이 다르면 열지 않는다
     def test_sha256_check(self):
@@ -173,28 +174,28 @@ class PoseApiTest(unittest.TestCase):
             good = hashlib.sha256(f.read()).hexdigest()
         entry['sha256'] = {'logreg_c0.json': good.upper()}
         write_json(manifest_path, manifest)
-        self.assertEqual(self.app().test_client().post(URL, json=self.body()).status_code, 200)
+        self.assertEqual(TestClient(self.app(), raise_server_exceptions=False).post(URL, json=self.body()).status_code, 200)
         entry['sha256'] = {'logreg_c0.json': '0' * 64}
         write_json(manifest_path, manifest)
-        response = self.app().test_client().post(URL, json=self.body())
-        self.assertEqual((response.status_code, response.json['code']), (503, 'POSE_003'))
+        response = TestClient(self.app(), raise_server_exceptions=False).post(URL, json=self.body())
+        self.assertEqual((response.status_code, response.json()['code']), (503, 'POSE_003'))
 
     # 지원 운동 목록: manifest 의 운동만(_replaced 제외), 조건 이름 포함, 모델 버전
     def test_exercises(self):
         with patch('mealfit_ai.clients.pose_model_client.inference_ready', return_value=True):
             response = self.client.get('/ai/pose/exercises')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json, {'modelVersion': 'pose-test',
+        self.assertEqual(response.json(), {'modelVersion': 'pose-test',
                                          'exercises': [{'name': EXERCISE, 'conditions': ['팔꿈치 고정', '어깨 으쓱 없음']}]})
 
     # 모델 폴더나 추론 패키지가 없으면 목록도 503 POSE_003 (판정을 할 수 없으므로)
     def test_exercises_unavailable(self):
         with patch('mealfit_ai.clients.pose_model_client.inference_ready', return_value=False):
             response = self.client.get('/ai/pose/exercises')
-        self.assertEqual((response.status_code, response.json['code']), (503, 'POSE_003'))
+        self.assertEqual((response.status_code, response.json()['code']), (503, 'POSE_003'))
         with patch('mealfit_ai.clients.pose_model_client.inference_ready', return_value=True):
-            response = self.app(POSE_MODEL_DIR='').test_client().get('/ai/pose/exercises')
-        self.assertEqual((response.status_code, response.json['code']), (503, 'POSE_003'))
+            response = TestClient(self.app(POSE_MODEL_DIR=''), raise_server_exceptions=False).get('/ai/pose/exercises')
+        self.assertEqual((response.status_code, response.json()['code']), (503, 'POSE_003'))
         self.assertEqual(self.client.post('/ai/pose/exercises').status_code, 405)
 
     # 모델 결과 모양이 조건 수와 다르면 500 POSE_004
@@ -202,9 +203,9 @@ class PoseApiTest(unittest.TestCase):
         class Broken(PoseModelClient):
             def predict(self, exercise, x):
                 return np.zeros((len(x), 5))
-        client = self.app(POSE_CLIENT=Broken(self.tmp.name)).test_client()
+        client = TestClient(self.app(POSE_CLIENT=Broken(self.tmp.name)), raise_server_exceptions=False)
         response = client.post(URL, json=self.body())
-        self.assertEqual((response.status_code, response.json['code']), (500, 'POSE_004'))
+        self.assertEqual((response.status_code, response.json()['code']), (500, 'POSE_004'))
 
 
 class PoseModelClientTest(unittest.TestCase):

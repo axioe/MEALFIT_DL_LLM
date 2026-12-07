@@ -1,7 +1,7 @@
 # MealFit Python AI 서비스
 
-독립 실행 Flask + 자체 LLM(Ollama) 추천 서비스입니다. 외부 AI API는 쓰지 않습니다(D14: gemma4:e2b · CPU · Ollama). React·Spring·PostgreSQL·Docker를 실행하지 않아도 됩니다.
-이번 작업에 한해 사용자가 FastAPI 대신 Flask를 승인했습니다. 가이드북의 내부 `/ai/*` 경로는 유지합니다.
+독립 실행 FastAPI + 자체 LLM(Ollama) 추천 서비스입니다. 외부 AI API는 쓰지 않습니다(D14: gemma4:e2b · CPU · Ollama). React·Spring·PostgreSQL·Docker를 실행하지 않아도 됩니다.
+2026-12-07 PL 승인으로 Flask에서 FastAPI(uvicorn)로 전환했습니다. 내부 `/ai/*` 경로·요청·응답·오류 형식과 포트 8000은 그대로입니다. 자동 API 문서(`/docs`)는 열지 않습니다.
 기존 Python AI 코드는 없어 새로 구현했으며, 가이드북에는 구체적 프롬프트·모델·15분 추천 스키마가 없습니다.
 따라서 해당 부분은 17차 요구사항으로 작성한 **내부 개발 계약**입니다. 20차에서 기존 Spring DTO에 맞춘 `/ai/meal-plans`를 추가했습니다. `/ai/recipes`는 구현하지 않았습니다.
 
@@ -121,7 +121,7 @@ AI가 선택 재료를 전혀 사용하지 않거나 시간·수량·필수 필�
 ```
 
 자동 테스트는 LLM 호출을 mock하여 LLM 서버 없이 검증합니다. 실호출은 Ollama를 켠 뒤 위 PowerShell 추천 요청으로 별도 확인합니다.
-Spring 담당자: Python 주소·경로·선택 재료 식별·알레르기/제외 재료·20초 예산·오류/대체 정책을 합의해야 합니다. 팀 공통 AI_SERVICE_URL=http://localhost:8000과 Flask 기본 포트 8000을 함께 사용합니다.
+Spring 담당자: Python 주소·경로·선택 재료 식별·알레르기/제외 재료·20초 예산·오류/대체 정책을 합의해야 합니다. 팀 공통 AI_SERVICE_URL=http://localhost:8000과 AI 서비스 기본 포트 8000을 함께 사용합니다.
 프론트 담당자: title→name, cookingMinutes→cookTimeMin, ingredients.name→ingredientName 어댑터가 필요합니다. source는 실제 AI 응답으로 표시하고 mock과 분리합니다. servings는 응답 값을 사용합니다. DB recipeId/mealPlanId는 생성하지 않습니다.
 16차 실제 사용 재료 편집 모델은 재사용할 수 있지만 추천 결과는 차감 근거가 아닙니다. 별도 Spring 조리 계약이 있어야 합니다.
 
@@ -178,10 +178,10 @@ Spring의 `test` 프로필에서는 실제 AI 빈을 등록하지 않습니다. 
 알레르기·제외 재료는 기존 서버와 같은 공백 제거·대소문자 무시 포함 비교를 추가 적용합니다. 동의어·복합 성분 검증은 보장하지 않습니다.
 별도 선호 음식·신체 정보 필드는 현재 AiMealPlanRequest에 없어 새로 추가하지 않았습니다.
 
-오류는 기존 AI_001~AI_006 형식이며 Flask에서 가짜 성공·대체 식단을 반환하지 않습니다.
+오류는 기존 AI_001~AI_006 형식이며 AI 서비스에서 가짜 성공·대체 식단을 반환하지 않습니다.
 Spring은 기존 정책대로 검증된 로컬 후보로 전환하고 `LOCAL_FALLBACK`으로 표시합니다. 안전한 후보가 없으면 기존 오류와 롤백을 유지합니다.
 Spring의 공통 `AI_SERVICE_URL=http://localhost:8000`, 연결 3초·읽기 20초(`AI_READ_TIMEOUT`), LLM 18초(`LLM_TIMEOUT_SECONDS`, 추가 재시도 없음), React 30초가 기본입니다.
-Flask 주소 설정을 바꾼 뒤에는 Spring을 재시작해야 합니다. `.env` 로딩 여부는 기존 application.yml의 spring.config.import 설정을 따릅니다.
+AI 서비스 주소 설정을 바꾼 뒤에는 Spring을 재시작해야 합니다. `.env` 로딩 여부는 기존 application.yml의 spring.config.import 설정을 따릅니다.
 
 ```powershell
 cd C:\su\MealFit\ai-service

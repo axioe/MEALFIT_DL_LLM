@@ -20,6 +20,7 @@ from collections import defaultdict
 from unittest.mock import patch
 
 import numpy as np
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 from mealfit_ai import create_app  # noqa: E402
@@ -124,10 +125,10 @@ def main():
     with patch('mealfit_ai.load_dotenv'):
         app = create_app({'TESTING': True, 'OCR_PREDICTOR': object(),
                           'POSE_MODEL_DIR': a.model_dir, 'POSE_MODEL_VERSION': a.version})
-    client = app.test_client()
+    client = TestClient(app, raise_server_exceptions=False)
     listed = client.get('/ai/pose/exercises')
-    assert listed.status_code == 200, listed.get_data(as_text=True)
-    body = listed.json
+    assert listed.status_code == 200, listed.text
+    body = listed.json()
     items = body.get('exercises', body) if isinstance(body, dict) else body
     supported = {e['name'] if 'name' in e else e['exercise']: [c if isinstance(c, str) else c['name'] for c in e['conditions']]
                  for e in items}
@@ -150,7 +151,7 @@ def main():
                 r = client.post(URL, json={'exercise': ex, 'fps': FPS, 'frames': frames})
                 rec = {'exercise': ex, 'kind': kind, 'source': source, 'bundle': name, 'path': path, 'view': letter,
                        'frames': len(frames), 'httpStatus': r.status_code}
-                data = r.json if r.is_json else None
+                data = r.json() if r.headers.get('content-type', '').startswith('application/json') else None
                 if r.status_code != 200 or not data or data.get('status') not in OK_STATUSES:
                     summary['errors'] += 1
                     rec['error'] = data
@@ -171,7 +172,7 @@ def main():
 
     # 사람 없는 입력: 32프레임 모두 사람 없음
     r = client.post(URL, json={'exercise': '푸시업', 'fps': FPS, 'frames': [None] * 32})
-    data = r.json if r.is_json else {}
+    data = r.json() if r.headers.get('content-type', '').startswith('application/json') else {}
     summary['noPerson'] = {'httpStatus': r.status_code, 'status': data.get('status'), 'retakeCode': data.get('retakeCode'),
                            'pass': r.status_code == 200 and data.get('retakeCode') == RETAKE_NO_PERSON}
 
