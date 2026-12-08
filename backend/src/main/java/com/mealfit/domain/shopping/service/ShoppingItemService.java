@@ -64,6 +64,7 @@ public class ShoppingItemService {
      */
     @Transactional
     public ShoppingStockInResponse stockIn(Long userId, ShoppingStockInRequest request) {
+        shoppingListService.lockUser(userId);
         Map<Long, ShoppingItem> items = lockItems(userId,
                 request.items().stream().map(ShoppingStockInRequest.Item::id).toList());
         List<LotResponse> lots = new ArrayList<>();
