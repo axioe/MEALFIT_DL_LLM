@@ -5,7 +5,7 @@ from datetime import date
 from unittest.mock import patch
 from app import create_app, generate_meals
 from mealfit_ai.errors import ServiceError
-from mealfit_ai.services.meal_plan_service import SYSTEM_PROMPT, RESPONSE_SCHEMA
+from mealfit_ai.services.meal_plan_service import SYSTEM_PROMPT, response_schema
 from fastapi.testclient import TestClient
 
 
@@ -141,7 +141,7 @@ class MealServiceTest(unittest.TestCase):
         with patch('mealfit_ai.services.meal_plan_service.generate', return_value='[]') as generate:
             self.assertEqual(generate_meals(self.body, '', 'model'), '[]')
             self.assertEqual(generate.call_args.kwargs['system_prompt'], SYSTEM_PROMPT)
-            self.assertEqual(generate.call_args.kwargs['response_schema'], RESPONSE_SCHEMA)
+            self.assertEqual(generate.call_args.kwargs['response_schema'], response_schema(self.body))
 
     def test_content_type_and_invalid_json(self):
         self.assertEqual(self.client.post('/ai/meal-plans', content='{}').status_code, 415)
