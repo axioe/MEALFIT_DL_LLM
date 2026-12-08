@@ -115,6 +115,9 @@ jobs:
           [ "$(post "$RUNNER_TEMP/2mb" /api/v1/other)" = 413 ] || fail "일반 API 1MB 제한"
           [ "$(post "$RUNNER_TEMP/2mb" $P)" = 502 ] || fail "사진 2MB 통과 (backend가 없어 502가 정상)"
           [ "$(post "$RUNNER_TEMP/12mb" $P)" = 413 ] || fail "사진 11MB 제한"
+          R=/api/v1/inventory/recognitions/receipt
+          [ "$(post "$RUNNER_TEMP/2mb" $R)" = 502 ] || fail "영수증 2MB 통과"
+          [ "$(post "$RUNNER_TEMP/12mb" $R)" = 413 ] || fail "영수증 11MB 제한"
           [ "$(post "$RUNNER_TEMP/2mb" /api/v1/workout/pose-analyses)" = 502 ] || fail "자세 2MB 통과"
           code 'http://localhost:8081/verify-email?token=SECRETVALUE' > /dev/null
           ! docker logs fe-http 2>/dev/null | grep -q SECRETVALUE || fail "접근 로그에 쿼리가 남음"
