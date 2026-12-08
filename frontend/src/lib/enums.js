@@ -25,6 +25,12 @@ export const SEARCH_TYPE = Object.freeze({
   SHOPPING: 'SHOPPING', EXERCISE: 'EXERCISE', WORKOUT: 'WORKOUT',
 })
 
+/** 운동 세션 중심 부위 (backend: workout/model/SessionFocus.java) */
+export const SESSION_FOCUS = Object.freeze({
+  FULL_BODY: 'FULL_BODY', UPPER: 'UPPER', LOWER: 'LOWER',
+  CORE_CARDIO: 'CORE_CARDIO', DEFAULT: 'DEFAULT', RECOVERY: 'RECOVERY',
+})
+
 export const MEAL_TYPE = Object.freeze({ BREAKFAST: 'BREAKFAST', LUNCH: 'LUNCH', DINNER: 'DINNER' })
 export const MEAL_PLAN_STATUS = Object.freeze({ DRAFT: 'DRAFT', CONFIRMED: 'CONFIRMED', CANCELED: 'CANCELED' })
 export const COOKING_STATUS = Object.freeze({ COOKED: 'COOKED', RESTORED: 'RESTORED' })

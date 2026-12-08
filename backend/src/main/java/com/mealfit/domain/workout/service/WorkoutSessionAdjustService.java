@@ -25,7 +25,6 @@ import com.mealfit.domain.workout.model.SessionFocus;
 import com.mealfit.domain.workout.model.SessionPlan;
 import com.mealfit.domain.workout.model.Violation;
 import com.mealfit.domain.workout.model.WorkoutConditions;
-import com.mealfit.domain.workout.model.WorkoutTime;
 import com.mealfit.domain.workout.repository.ExerciseCatalogRepository;
 import com.mealfit.domain.workout.repository.WorkoutRoutineRepository;
 import com.mealfit.domain.workout.repository.WorkoutSessionRepository;
@@ -200,11 +199,12 @@ public class WorkoutSessionAdjustService {
             );
         }
 
-        int plannedMinutes = WorkoutTime.sessionMinutes(validated, byCode);
+        // 세션 시간은 사용자가 고른 목표 시간(15·30·45·60)으로 저장한다.
+        // 운동 항목 합산 추정치(예: 14분)를 저장하면 화면 시간 칩이 "14분 15분"으로 갈라진다. 추정치 ≤ 목표는 검증기가 보장한다.
         session.applyAdjustment(
             validated.focus().name(),
             validated.title(),
-            plannedMinutes,
+            targetMinutes,
             writeItems(validated.items()),
             validated.source(),
             adjustment.summaryNote()
