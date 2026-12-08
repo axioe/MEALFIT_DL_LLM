@@ -31,6 +31,19 @@ export const SESSION_FOCUS = Object.freeze({
   CORE_CARDIO: 'CORE_CARDIO', DEFAULT: 'DEFAULT', RECOVERY: 'RECOVERY',
 })
 
+/** 운동 기록 상태 (backend: workout/entity/WorkoutLogStatus.java) */
+export const WORKOUT_LOG_STATUS = Object.freeze({ COMPLETED: 'COMPLETED', PARTIAL: 'PARTIAL', SKIPPED: 'SKIPPED' })
+
+/** 운동이 자극하는 근육 (backend: V23 exercise_catalog_muscles.muscle) */
+export const MUSCLE = Object.freeze({
+  NECK: 'NECK', TRAPS: 'TRAPS', SHOULDERS: 'SHOULDERS', CHEST: 'CHEST', BICEPS: 'BICEPS', TRICEPS: 'TRICEPS',
+  FOREARMS: 'FOREARMS', ABS: 'ABS', OBLIQUES: 'OBLIQUES', LATS: 'LATS', LOWER_BACK: 'LOWER_BACK', GLUTES: 'GLUTES',
+  QUADS: 'QUADS', HAMSTRINGS: 'HAMSTRINGS', CALVES: 'CALVES',
+})
+
+/** 근육 자극 정도: 주로 쓰는 근육 / 보조 근육 */
+export const MUSCLE_ROLE = Object.freeze({ PRIMARY: 'PRIMARY', SECONDARY: 'SECONDARY' })
+
 export const MEAL_TYPE = Object.freeze({ BREAKFAST: 'BREAKFAST', LUNCH: 'LUNCH', DINNER: 'DINNER' })
 export const MEAL_PLAN_STATUS = Object.freeze({ DRAFT: 'DRAFT', CONFIRMED: 'CONFIRMED', CANCELED: 'CANCELED' })
 export const COOKING_STATUS = Object.freeze({ COOKED: 'COOKED', RESTORED: 'RESTORED' })

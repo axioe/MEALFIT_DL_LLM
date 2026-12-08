@@ -24,6 +24,12 @@ export const SESSION_FOCUS_LABEL = {
   FULL_BODY: '전신', UPPER: '상체', LOWER: '하체', CORE_CARDIO: '유산소·코어', DEFAULT: '기본 루틴', RECOVERY: '회복',
 }
 
+export const MUSCLE_LABEL = {
+  NECK: '목', TRAPS: '승모근', SHOULDERS: '어깨', CHEST: '가슴', BICEPS: '이두', TRICEPS: '삼두', FOREARMS: '전완',
+  ABS: '복근', OBLIQUES: '옆구리', LATS: '등(광배)', LOWER_BACK: '허리', GLUTES: '엉덩이',
+  QUADS: '허벅지 앞', HAMSTRINGS: '허벅지 뒤', CALVES: '종아리',
+}
+
 export const EXERCISE_EQUIPMENT_LABEL = {
   BODYWEIGHT: '맨몸', MAT: '매트', DUMBBELL: '덤벨', BAND: '밴드',
   PULLUP_BAR: '철봉', FOAM_ROLLER: '폼롤러', KETTLEBELL: '케틀벨', BARBELL: '바벨',

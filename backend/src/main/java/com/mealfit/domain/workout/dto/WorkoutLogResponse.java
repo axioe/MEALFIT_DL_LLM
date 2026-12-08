@@ -5,6 +5,7 @@ import com.mealfit.domain.workout.entity.WorkoutLogStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** 운동 기록 단건 응답 (FR-WORK-03). */
 // [운동기록]
@@ -19,7 +20,8 @@ public record WorkoutLogResponse(
     WorkoutLogStatus status,
     int actualMinutes,
     BigDecimal weightKg,
-    LocalDateTime loggedAt
+    LocalDateTime loggedAt,
+    List<WorkoutLogItemResponse> exerciseResults
 ) {
     public static WorkoutLogResponse from(WorkoutLog log) {
         return new WorkoutLogResponse(
@@ -33,7 +35,8 @@ public record WorkoutLogResponse(
             log.getStatus(),
             log.getActualMinutes(),
             log.getWeightKg(),
-            log.getLoggedAt()
+            log.getLoggedAt(),
+            WorkoutLogItemResponse.listOf(log.getItems())
         );
     }
 }
