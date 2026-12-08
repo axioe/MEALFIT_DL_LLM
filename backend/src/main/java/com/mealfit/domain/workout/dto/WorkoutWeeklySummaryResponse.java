@@ -29,7 +29,9 @@ public record WorkoutWeeklySummaryResponse(
         boolean adjusted,
         WorkoutLogStatus status,
         int actualMinutes,
-        BigDecimal weightKg
+        BigDecimal weightKg,
+        // 운동별로 기록했으면 운동마다 계획·실제 세트, 아니면 빈 목록
+        List<WorkoutLogItemResponse> exerciseResults
     ) {
     }
 }

@@ -21,7 +21,6 @@ import com.mealfit.domain.workout.model.SessionAdjustment;
 import com.mealfit.domain.workout.model.SessionPlan;
 import com.mealfit.domain.workout.model.Violation;
 import com.mealfit.domain.workout.model.WorkoutConditions;
-import com.mealfit.domain.workout.model.WorkoutTime;
 import com.mealfit.domain.workout.repository.ExerciseCatalogRepository;
 import com.mealfit.domain.workout.repository.WorkoutLogRepository;
 import com.mealfit.domain.workout.repository.WorkoutRoutineRepository;
@@ -157,7 +156,8 @@ public class WorkoutRoutineService {
                 .sessionDate(plan.date())
                 .focusArea(plan.focus().name())
                 .title(plan.title())
-                .plannedMinutes(WorkoutTime.sessionMinutes(plan, byCode))
+                // 목표 시간으로 저장한다 (추정치는 검증기가 목표 이하로 보장). 화면 시간 칩과 값을 맞춘다
+                .plannedMinutes(conditions.sessionMinutes())
                 .items(writeItems(plan.items()))
                 .source(plan.source())
                 .build())
