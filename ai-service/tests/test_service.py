@@ -104,6 +104,23 @@ class ServiceTests(unittest.TestCase):
             body = copy.deepcopy(BODY); body[field] = ['달걀']
             self.assertEqual(self.send(body).status_code, 502)
 
+    def test_restriction_matches_partial_and_synonym_names(self):
+        cases = [('땅콩', '땅콩버터'), ('땅콩', ' 땅콩 '), ('달걀', '계란'), ('계란', '달걀'), ('우유', 'Milk')]
+        for restricted, name in cases:
+            for field in ['allergies', 'excludedIngredients']:
+                with self.subTest(restricted=restricted, name=name, field=field):
+                    body = copy.deepcopy(BODY); body[field] = [restricted]
+                    response = copy.deepcopy(RESPONSE)
+                    response['recipes'][0]['ingredients'].append({'name': name, 'quantity': '1', 'unit': '개'})
+                    # 달걀이 금지 대상일 때는 기존 재료도 걸리므로 선택 재료와 무관하게 거부돼야 한다
+                    with self.assertRaises(ServiceError):
+                        validate_response(json.dumps(response), validate_request(body, TODAY))
+
+    def test_restriction_allows_unrelated_ingredients(self):
+        body = copy.deepcopy(BODY); body['excludedIngredients'] = ['땅콩']
+        result = validate_response(json.dumps(RESPONSE), validate_request(body, TODAY))
+        self.assertEqual(len(result['recipes']), 1)
+
     def test_invalid_ai_json(self):
         self.app.state.config['GENERATOR'] = lambda *_: '비밀 예외 내용'
         response = self.send(BODY)
