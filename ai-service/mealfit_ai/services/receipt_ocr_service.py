@@ -90,9 +90,16 @@ class ReceiptOcrService:
         self.auxiliary.warmup()
 
     # 검증 도구에서 사용한 워커를 정리함
+    # 보조 워커는 자기 잠금을 잡을 수 있을 때만 닫음. 준비(warmup) 중에는 잠금을 최대 45초 쥐고 있어 기다리면
+    # 요청 시간을 넘기고, 잠금 없이 닫으면 준비 스레드가 쓰는 응답 큐가 사라짐. 남은 보조 프로세스는 종료 시 atexit이 정리함
     def close(self):
         self.worker.close()
-        self.auxiliary.close()
+        auxiliary = self.auxiliary
+        if auxiliary.lock.acquire(blocking=False):
+            try:
+                auxiliary.close()
+            finally:
+                auxiliary.lock.release()
 
     # 전체 재인식: v3 제한 시간 뒤 최대 OCR_AUX_FULL_BUDGET_SECONDS 동안 v5로 다시 읽고 재파싱함
     # v5 글자로 품목을 하나도 찾지 못하면(v3에는 있는데) v3 결과를 유지함. 원문은 기록하지 않음
