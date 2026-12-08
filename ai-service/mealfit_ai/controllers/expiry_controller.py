@@ -20,4 +20,6 @@ def predict_expiry(request: Request, raw: bytes = Depends(raw_body)):
 # 표준59종의 근거 확보와 조건별 지원 여부를 반환함.
 @expiry_router.get('/ai/expiry/coverage')
 def expiry_coverage(request: Request):
-    return json_response(request.app.state.extensions['expiry_predictor'].coverage())
+    state = request.app.state
+    predictor = state.config.get('EXPIRY_PREDICTOR') or state.extensions['expiry_predictor']
+    return json_response(predictor.coverage())

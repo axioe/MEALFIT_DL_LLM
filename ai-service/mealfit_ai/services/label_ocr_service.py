@@ -78,19 +78,24 @@ class LabelOcrService:
         threading.Thread(target=self._read_responses, args=(self.process, self.responses), daemon=True).start()
 
     # 종료한 워커를 정리해 시간 초과 후 계속 연산하는 프로세스를 남기지 않음.
+    # 504·503 오류 처리 중에도 불리므로 정리 실패가 예외로 번지지 않게 함
+    # (응답 읽기 스레드가 readline 중인 stdout을 닫으면 ValueError가 날 수 있음)
     def close(self):
         self.ready = False
         process, self.process = self.process, None
         if process is not None:
-            if process.poll() is None:
-                process.kill()
             try:
+                if process.poll() is None:
+                    process.kill()
                 process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
+            except (OSError, subprocess.TimeoutExpired):
                 pass
             for stream in (process.stdin, process.stdout):
                 if stream is not None:
-                    stream.close()
+                    try:
+                        stream.close()
+                    except (OSError, ValueError):
+                        pass
 
     # 최초 모델 로딩은 요청 밖에서 준비해 20초 읽기 제한을 소모하지 않음.
     def warmup(self):
