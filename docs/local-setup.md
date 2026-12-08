@@ -46,8 +46,8 @@ cp .env.example .env                        # LLM_BASE_URL·LLM_MODEL 확인 (�
 .venv/Scripts/python app.py                 # http://127.0.0.1:8000
 ```
 
-- Spring은 `AI_SERVICE_URL`(기본 `http://localhost:8000`)로 Flask를 부른다. Flask 포트를 바꾸면 이 값도 같이 바꾼다.
-- Flask가 꺼져 있으면 15분 요리 추천은 `QUICK_AI_002`(503) 오류를 낸다. 하루 3끼 추천은 Flask와 관계없이 로컬 대체 레시피로 동작한다.
+- Spring은 `AI_SERVICE_URL`(기본 `http://localhost:8000`)로 AI 서비스(FastAPI)를 부른다. AI 서비스 포트를 바꾸면 이 값도 같이 바꾼다.
+- AI 서비스가 꺼져 있으면 15분 요리 추천은 `QUICK_AI_002`(503) 오류를 낸다. 하루 3끼 추천은 AI 서비스와 관계없이 로컬 대체 레시피로 동작한다.
 
 **테스트**
 - 백엔드: `cd backend && ./gradlew test` (H2 메모리 DB). CI는 `PG_TEST_URL`로 실제 PostgreSQL 검증도 하고, 그 테스트가 건너뛰어지면 실패한다

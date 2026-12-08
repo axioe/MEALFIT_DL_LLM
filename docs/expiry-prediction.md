@@ -108,7 +108,7 @@ Data.gov 카탈로그의 갱신일과 파일 내부 버전 수정일은 다른 �
 
 - 입고일은 폼을 연 오늘 날짜가 기본이며 수정·비우기가 가능함. 비운 날짜를 서버에서 오늘로 대체하지 않음.
 - 재료·보관 방법·입고일 변경 시 자동 조회하고 이전 응답을 폐기함. 미지원 조건·장애는 수동 입력으로 복귀함.
-- 기존 POST /api/v1/inventory/expiry-predictions에 lotId 없이 ingredientName/storageLocation/stockedOn을 전송함. Flask의 기존 POST /ai/expiry/predict에 purpose=STOCK_IN을 전달함.
+- 기존 POST /api/v1/inventory/expiry-predictions에 lotId 없이 ingredientName/storageLocation/stockedOn을 전송함. AI 서비스의 기존 POST /ai/expiry/predict에 purpose=STOCK_IN을 전달함.
 - 응답: recommendedMinDays/recommendedMaxDays/recommendedDate/referenceVersion/sourceReferences/conditions/limitations. 날짜 없는 안내에는 guidanceType/message를 전달하며 날짜·수락 토큰을 발급하지 않음.
 - 날짜가 있으면 ‘권장 날짜 사용’을 기본 선택하되 사용자가 직접 입력한 기한은 자동으로 덮어쓰지 않음. 상태·온도는 실제로 확인된 입력으로 저장하지 않고 해당 규칙의 주의사항으로 표시함.
 - 최종 ‘권장 날짜로 입고 저장’ 클릭으로 명시적 수락을 기록함. 기존 POST /inventory/lots/batch에 한 품목과 clientRequestId를 전송함.
@@ -123,8 +123,8 @@ UI 안내: ‘식재료와 보관 조건을 기준으로 산정한 권장 보관
 
 ## 실행·기능 끄기
 
-추가 패키지·모델 다운로드 없음. 기준표 JSON과 Flask/Spring/React 변경을 함께 적용하고 Spring·Flask를 재시작함.
-EXPIRY_RULES_ENABLED 기본true. 끌 때 Spring·Flask에 false로 설정 후 재시작함. 수동 입고 유지.
+추가 패키지·모델 다운로드 없음. 기준표 JSON과 AI 서비스/Spring/React 변경을 함께 적용하고 Spring·AI 서비스를 재시작함.
+EXPIRY_RULES_ENABLED 기본true. 끌 때 Spring·AI 서비스에 false로 설정 후 재시작함. 수동 입고 유지.
 EXPIRY_REFERENCE_VERSION 기본storage-rules-20261202-v2이며 JSON과 같아야 함. 기존에 v1을 명시했다면 v2로 맞춰야 함.
 EXPIRY_PROPOSAL_SECRET 미설정 시 프로세스 전용 보안 난수 키 사용. 재시작 전 제안은 다시 조회해야 함.
 여러 Spring 인스턴스는 별도 비밀 저장소에서 같은32바이트 이상 키를 공급함. 키를 로그·채팅에 출력하지 않음.

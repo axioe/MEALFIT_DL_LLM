@@ -8,6 +8,7 @@ from app import create_app
 from mealfit_ai.services import meal_plan_service, quick_recipe_service
 from tests.test_meal_service import request_body, response_body
 from tests.test_service import BODY, RESPONSE, TODAY
+from fastapi.testclient import TestClient
 
 REFERENCE = {'name': '두부 조림', 'cookTimeMin': 15, 'ingredients': ['두부 300g', '간장 5g'], 'steps': ['두부를 굽는다.', '간장을 넣어 졸인다.']}
 
@@ -26,10 +27,10 @@ class ReferenceRecipeTests(unittest.TestCase):
 
         self.app = create_app({'TESTING': True, 'LLM_BASE_URL': '', 'MEAL_GENERATOR': meal_generator,
                                'GENERATOR': quick_generator, 'TODAY': lambda: TODAY})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def post(self, path, body):
-        return self.client.post(path, data=json.dumps(body, ensure_ascii=False), content_type='application/json')
+        return self.client.post(path, content=json.dumps(body, ensure_ascii=False), headers={'Content-Type': 'application/json'})
 
     def test_meal_plan_forwards_references_to_llm(self):
         body = dict(request_body(), referenceRecipes=[REFERENCE])

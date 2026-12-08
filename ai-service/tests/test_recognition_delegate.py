@@ -9,6 +9,7 @@ from PIL import Image
 
 from mealfit_ai import create_app
 from mealfit_ai.clients.recognition_client import delegate
+from fastapi.testclient import TestClient
 
 
 def png():
@@ -60,21 +61,21 @@ class RecognitionDelegateTest(unittest.TestCase):
                                'RECOGNITION_TIMEOUT_SECONDS': 2})
 
     def post(self, app, path):
-        return app.test_client().post(path, data={'image': (io.BytesIO(png()), 'a.png')})
+        return TestClient(app, raise_server_exceptions=False).post(path, files={'image': ('a.png', io.BytesIO(png()))})
 
     # 설정이 비어 있으면 원격을 부르지 않고 기존 로컬 처리를 쓴다
     def test_disabled_uses_local(self):
         app = self.make_app('')
-        self.assertEqual(self.post(app, '/ai/ocr/receipt').json['from'], 'local')
-        self.assertEqual(self.post(app, '/ai/vision/ingredients').json['modelVersion'], 'local')
+        self.assertEqual(self.post(app, '/ai/ocr/receipt').json()['from'], 'local')
+        self.assertEqual(self.post(app, '/ai/vision/ingredients').json()['modelVersion'], 'local')
 
     # 원격이 성공하면 영수증·사진 인식 모두 원격 응답을 그대로 돌려주고 로컬 모델은 부르지 않는다
     def test_remote_success(self):
         remote = FakeRecognition(payload={'items': [], 'from': 'remote'})
         self.addCleanup(remote.close)
         app = self.make_app(remote.url)
-        self.assertEqual(self.post(app, '/ai/ocr/receipt').json['from'], 'remote')
-        self.assertEqual(self.post(app, '/ai/vision/ingredients').json['from'], 'remote')
+        self.assertEqual(self.post(app, '/ai/ocr/receipt').json()['from'], 'remote')
+        self.assertEqual(self.post(app, '/ai/vision/ingredients').json()['from'], 'remote')
         self.assertEqual([c[:2] for c in remote.calls],
                          [('/ai/ocr/receipt', 'multipart/form-data'), ('/ai/vision/ingredients', 'multipart/form-data')])
         self.receipt.recognize.assert_not_called()
@@ -85,10 +86,10 @@ class RecognitionDelegateTest(unittest.TestCase):
         remote = FakeRecognition(status=500)
         self.addCleanup(remote.close)
         app = self.make_app(remote.url)
-        self.assertEqual(self.post(app, '/ai/ocr/receipt').json['from'], 'local')
-        self.assertEqual(self.post(app, '/ai/vision/ingredients').json['modelVersion'], 'local')
+        self.assertEqual(self.post(app, '/ai/ocr/receipt').json()['from'], 'local')
+        self.assertEqual(self.post(app, '/ai/vision/ingredients').json()['modelVersion'], 'local')
         dead = self.make_app('http://127.0.0.1:9')
-        self.assertEqual(self.post(dead, '/ai/ocr/receipt').json['from'], 'local')
+        self.assertEqual(self.post(dead, '/ai/ocr/receipt').json()['from'], 'local')
 
     # 잘못된 이미지는 원격에 보내기 전에 400으로 막는다
     def test_invalid_image_not_forwarded(self):
@@ -96,7 +97,7 @@ class RecognitionDelegateTest(unittest.TestCase):
         self.addCleanup(remote.close)
         app = self.make_app(remote.url)
         for path in ('/ai/ocr/receipt', '/ai/vision/ingredients'):
-            response = app.test_client().post(path, data={'image': (io.BytesIO(b'bad'), 'x.jpg')})
+            response = TestClient(app, raise_server_exceptions=False).post(path, files={'image': ('x.jpg', io.BytesIO(b'bad'))})
             self.assertEqual(response.status_code, 400)
         self.assertEqual(remote.calls, [])
 
@@ -113,8 +114,8 @@ class RecognitionDelegateTest(unittest.TestCase):
         no_pillow = ImportError("No module named 'PIL'")
         with patch('mealfit_ai.controllers.receipt_controller.read_receipt_image', side_effect=no_pillow),                 patch('mealfit_ai.controllers.vision_controller.read_image', side_effect=no_pillow):
             app = self.make_app(remote.url)
-            self.assertEqual(self.post(app, '/ai/ocr/receipt').json['from'], 'remote')
-            self.assertEqual(self.post(app, '/ai/vision/ingredients').json['from'], 'remote')
+            self.assertEqual(self.post(app, '/ai/ocr/receipt').json()['from'], 'remote')
+            self.assertEqual(self.post(app, '/ai/vision/ingredients').json()['from'], 'remote')
             dead = self.make_app('http://127.0.0.1:9')
             self.assertEqual(self.post(dead, '/ai/ocr/receipt').status_code, 503)
             self.assertEqual(self.post(dead, '/ai/vision/ingredients').status_code, 503)

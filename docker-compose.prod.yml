@@ -19,6 +19,9 @@ services:
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
       # 운동 자세 판별 기능 플래그(기본 꺼짐). 운영 값은 서버 .env에만 둔다
       AI_POSE_ENABLED: ${AI_POSE_ENABLED:-false}
+      # 레시피 검색(RAG 2단계) 기능 플래그(기본 꺼짐). 켜기 전 절차는 docs/recipe-search-rollout.md. 운영 값은 서버 .env에만 둔다
+      AI_RECIPE_SEARCH_ENABLED: ${AI_RECIPE_SEARCH_ENABLED:-false}
+      AI_EMBEDDING_MODEL_VERSION: ${AI_EMBEDDING_MODEL_VERSION:-bge-m3}
       # 이메일 인증 및 쿠키·출처 보안 설정 (실제 SMTP 비밀번호는 서버 .env에만 둔다)
       MAIL_PROVIDER: ${MAIL_PROVIDER:-log}
       MAIL_HOST: ${MAIL_HOST:-}
@@ -64,7 +67,7 @@ services:
       # 서버에 한 번: /opt/mealfit/models/pose-landmarker/ 에 파일을 둔다 (docs/pose-model-card.md 7장). 없으면 자세 분석 화면이 '모델 준비 중'에서 멈춘다
       - ${POSE_LANDMARKER_DIR:-/opt/mealfit/models/pose-landmarker}:/usr/share/nginx/html/models/pose:ro
 
-  # Flask + 자체 LLM(Ollama, D14). backend가 AI_SERVICE_URL(http://ai-service:8000)로만 부르고 외부에는 열지 않는다.
+  # FastAPI(uvicorn) + 자체 LLM(Ollama, D14). backend가 AI_SERVICE_URL(http://ai-service:8000)로만 부르고 외부에는 열지 않는다.
   # 운영 EC2(CPU)는 LLM을 돌리지 않는다 → LLM_BASE_URL이 비어 있으면 AI가 503을 주고 backend는 검수 레시피로 대체한다
   ai-service:
     build: ./ai-service

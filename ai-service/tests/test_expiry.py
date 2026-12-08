@@ -9,6 +9,7 @@ from mealfit_ai.errors import ServiceError
 from mealfit_ai.services.expiry_service import ExpiryPredictor, features
 from ml.expiry.prepare_data import validate, catalog_coverage, catalog_names
 from ml.expiry.evaluate import evaluate
+from fastapi.testclient import TestClient
 
 
 class ExpiryTests(unittest.TestCase):
@@ -22,11 +23,11 @@ class ExpiryTests(unittest.TestCase):
     def test_api(self):
         predictor = Mock()
         predictor.predict.return_value = {'predictable': True, 'q20Days': 2, 'q50Days': 4}
-        client = create_app({'TESTING': True, 'OCR_PREDICTOR': Mock(),
-            'RECEIPT_PREDICTOR': Mock(), 'EXPIRY_PREDICTOR': predictor}).test_client()
+        client = TestClient(create_app({'TESTING': True, 'OCR_PREDICTOR': Mock(),
+            'RECEIPT_PREDICTOR': Mock(), 'EXPIRY_PREDICTOR': predictor}), raise_server_exceptions=False)
         result = client.post('/ai/expiry/predict', json={'ingredientName': '우유'})
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json['q20Days'], 2)
+        self.assertEqual(result.json()['q20Days'], 2)
 
     # 개봉·냉동 전환에도 실제 입고일부터 경과를 계산함.
     def test_feature_dates(self):

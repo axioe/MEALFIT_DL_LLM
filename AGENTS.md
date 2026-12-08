@@ -29,13 +29,13 @@
 - 현재 단계 (2026-11~): 1차 프로젝트(발표 2026-10-23)를 마치고, 이 저장소(axioe/MEALFIT_DL_LLM)에서 DL(딥러닝)·LLM 심화 작업을 한다. 1차 저장소 axioe/MealFit은 건드리지 않는다.
 - 배포: 운영 중 (2026-11-20 재개, https://mealfitdl.duckdns.org). main push 시 backend·frontend·ai-service·integration 검사가 통과하면 deploy (EC2)가 실행된다(저장소 변수 DEPLOY_ENABLED=true). 작업 브랜치와 develop에서는 deploy가 "건너뜀"인 것이 정상이다. 배포가 실패해도 이전 버전으로 자동 복구되지 않는다.
 - 운영 반영(develop → main 머지)은 PL만 한다. PL은 머지 전에 운영 RDS 수동 스냅샷(`mealfit-before-release-YYYYMMDD`)을 만들고 최근 3개만 남긴다. 최근 배포: 2026-12-01 (main c5d4e08, DB V18).
-- 운영 AI 서비스: Flask 내장 서버(`python app.py`, 프로세스 1개)로 앱 EC2(CPU) 안의 컨테이너에서 돈다. 운영에서는 LLM을 켜지 않는다(`LLM_BASE_URL` 비움 → AI 503 → Spring이 검수 레시피로 대체). 운영 이미지에는 Flask(requirements.txt)만 있어 자세 판별·이미지 인식·OCR은 운영에서 동작하지 않는다(2026-12-01 기준). 설계 기준: TRD v0.28 · SDD v0.3.16.
+- 운영 AI 서비스: FastAPI(uvicorn, `python app.py`, 프로세스 1개)로 앱 EC2(CPU) 안의 컨테이너에서 돈다. 운영에서는 LLM을 켜지 않는다(`LLM_BASE_URL` 비움 → AI 503 → Spring이 검수 레시피로 대체). 운영 이미지에는 기본 패키지(requirements.txt: FastAPI·uvicorn)만 있어 자세 판별·이미지 인식·OCR은 운영에서 동작하지 않는다(2026-12-01 기준). 설계 기준: TRD v0.28 · SDD v0.3.16.
 
 | 영역 | 기술 |
 |---|---|
 | backend | Spring Boot 3.5 · Java 21 · JPA · Flyway · PostgreSQL 16 + pgvector (테스트는 H2 PostgreSQL 모드, CI는 실제 PostgreSQL, 운영은 Amazon RDS for PostgreSQL·TLS 인증서 검증) · JWT · 소셜 로그인(OAuth2: Google·Naver·Kakao) |
 | frontend | React + JavaScript(TypeScript 금지) · Vite · TanStack Query · Zustand · Tailwind |
-| ai-service | Python 3.12 · Flask 3.1(Blueprint, 자체 입력 검증 — Pydantic 없음) · 자체 LLM(Ollama, gemma4:e2b — D14, vLLM 안 씀) · 자세 판별 ONNX Runtime · OCR PaddleOCR |
+| ai-service | Python 3.12 · FastAPI 0.165 · uvicorn(APIRouter, 자체 입력 검증 — Pydantic 모델 안 씀) · 자체 LLM(Ollama, gemma4:e2b — D14, vLLM 안 씀) · 자세 판별 ONNX Runtime · OCR PaddleOCR |
 | CI | GitHub Actions (.github/workflows/ci.yml) |
 
 작업 일정 (중간발표 12/4 기준)
@@ -128,11 +128,13 @@ ai-service (ai-service/)
 |---|---|---|
 | app.py | — | 실행 진입점만 |
 | mealfit_ai/__init__.py | — | create_app: 설정·Blueprint·오류 처리 등록 |
-| mealfit_ai/controllers/ | Controller | Flask Blueprint 라우트, 오류 응답 |
+| mealfit_ai/controllers/ | Controller | FastAPI 라우터(APIRouter), 오류 응답 |
 | mealfit_ai/services/ | Model | 프롬프트 구성, 응답 검증, 추론 로직 |
 | mealfit_ai/schemas/ | — | 요청 본문 검증 |
 | mealfit_ai/clients/ | — | 자체 모델 호출 (Ollama LLM, 자세 판별 ONNX) |
-| tests/ | — | unittest. 외부 API는 반드시 mock |
+| tests/ | — | unittest(FastAPI TestClient). 외부 API는 반드시 mock |
+
+- LLM·OCR·자세 판별처럼 오래 걸리는 모델 호출 라우트는 `async def`가 아닌 일반 `def`로 둔다(스레드에서 처리돼 다른 요청을 막지 않음). 요청 본문은 `controllers/request_body.py`·`upload.py`의 의존성으로 읽고, 응답은 `json_response`로 돌려준다(수량 Decimal을 문자열로 유지).
 
 DL·LLM 심화 작업용 위치 (새 규칙)
 
@@ -161,7 +163,7 @@ DL·LLM 심화 작업용 위치 (새 규칙)
 - 영수증의 상호·주소·전화번호·카드·결제·승인번호와 인식한 글자 원문 전체는 저장하거나 로그에 남기지 않는다.
 - 테스트에서 실제 API를 부르지 않는다. LLM·외부 모델 호출은 mock한다 (비용·속도·키 노출 방지). CI에는 API 키가 없다.
 - 프롬프트는 services/에 코드로 둔다. 프롬프트를 바꾸면 응답 검증 테스트도 같이 고친다.
-- 타임아웃을 지킨다. 현재: Spring → Flask 연결 3초·읽기 20초, Flask → 자체 LLM 호출 18초(`LLM_TIMEOUT_SECONDS`, Spring은 `AI_READ_TIMEOUT`), 프론트 30초. CPU에서 LLM을 기다려야 하는 시연·시험은 두 값을 함께 늘리되 LLM 쪽을 더 짧게 둔다(세 끼 추천 1회 약 2분). 무거운 모델을 넣어 이 시간을 넘길 것 같으면 먼저 상의한다.
+- 타임아웃을 지킨다. 현재: Spring → AI 서비스 연결 3초·읽기 20초, AI 서비스 → 자체 LLM 호출 18초(`LLM_TIMEOUT_SECONDS`, Spring은 `AI_READ_TIMEOUT`), 프론트 30초. CPU에서 LLM을 기다려야 하는 시연·시험은 두 값을 함께 늘리되 LLM 쪽을 더 짧게 둔다(세 끼 추천 1회 약 2분). 무거운 모델을 넣어 이 시간을 넘길 것 같으면 먼저 상의한다.
 - 모델·API 비용이 드는 대량 호출(배치 생성, 평가 수백 건 이상)은 실행 전에 사용자에게 확인한다.
 
 ## 5. DB 스키마 (Flyway)

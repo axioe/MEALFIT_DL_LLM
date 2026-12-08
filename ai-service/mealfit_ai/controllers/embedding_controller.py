@@ -1,37 +1,41 @@
+import logging
 import time
 
-from flask import Blueprint, current_app, jsonify
+from fastapi import APIRouter, Depends, Request
 
 from mealfit_ai.clients.embedding_client import DIMENSION, EmbeddingClient
 from mealfit_ai.clients.recognition_client import delegate_json
-from mealfit_ai.controllers.request_body import read_json_body
+from mealfit_ai.controllers.json_response import json_response
+from mealfit_ai.controllers.request_body import json_body, read_json_body
 from mealfit_ai.schemas.embedding import validate_embedding_request
 
-embedding_bp = Blueprint('embedding', __name__)
+embedding_router = APIRouter()
+logger = logging.getLogger('mealfit_ai')
 
 
-def embedder():
-    client = current_app.config.get('EMBEDDER')
+def embedder(state):
+    client = state.config.get('EMBEDDER')
     if client is None:
-        with current_app.extensions['embedding_lock']:
-            client = current_app.extensions.get('embedding_client')
+        with state.extensions['embedding_lock']:
+            client = state.extensions.get('embedding_client')
             if client is None:
-                client = EmbeddingClient(current_app.config.get('EMBEDDING_MODEL', ''),
-                                         current_app.config.get('EMBEDDING_DEVICE', ''))
-                current_app.extensions['embedding_client'] = client
+                client = EmbeddingClient(state.config.get('EMBEDDING_MODEL', ''), state.config.get('EMBEDDING_DEVICE', ''))
+                state.extensions['embedding_client'] = client
     return client
 
 
-@embedding_bp.post('/ai/embeddings')
-def embeddings():
+@embedding_router.post('/ai/embeddings')
+def embeddings(request: Request, body: bytes = Depends(json_body)):
     """문장 목록을 bge-m3 벡터로 바꾼다. Spring이 레시피 색인·질의 임베딩에 쓴다 (AI 서비스는 DB에 접근하지 않는다)."""
-    texts = validate_embedding_request(read_json_body())
-    remote = delegate_json(current_app.config, '/ai/embeddings', {'texts': texts})
+    state = request.app.state
+    texts = validate_embedding_request(read_json_body(body))
+    remote = delegate_json(state.config, '/ai/embeddings', {'texts': texts})
     if remote is not None:
         result, status = remote
-        return jsonify(result), status
+        return json_response(result, status)
     started = time.perf_counter()
-    vectors = embedder().embed(texts)
-    current_app.logger.info('embeddings count=%d ms=%d model=%s', len(texts),
-                            round((time.perf_counter() - started) * 1000), current_app.config['EMBEDDING_MODEL_VERSION'])
-    return jsonify(model=current_app.config['EMBEDDING_MODEL_VERSION'], dimension=DIMENSION, embeddings=vectors)
+    vectors = embedder(state).embed(texts)
+    logger.info('embeddings count=%d ms=%d model=%s', len(texts),
+                round((time.perf_counter() - started) * 1000), state.config['EMBEDDING_MODEL_VERSION'])
+    return json_response({'model': state.config['EMBEDDING_MODEL_VERSION'], 'dimension': DIMENSION,
+                          'embeddings': vectors})

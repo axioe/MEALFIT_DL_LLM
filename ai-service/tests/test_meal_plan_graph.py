@@ -5,6 +5,7 @@ from datetime import date
 from app import create_app
 from mealfit_ai.errors import ServiceError
 from tests.test_meal_service import request_body, response_body
+from fastapi.testclient import TestClient
 
 GOOD = json.dumps(response_body(), ensure_ascii=False)
 BAD = json.dumps([{'mealType': 'BREAKFAST'}])
@@ -25,7 +26,7 @@ class MealPlanGraphTest(unittest.TestCase):
 
         app = create_app({'TESTING': True, 'MEAL_GENERATOR': generator, 'MEAL_GRAPH_RETRIES': retries,
                           'MEAL_GRAPH_BUDGET': budget, 'TODAY': lambda: date(2026, 10, 22)})
-        return app.test_client()
+        return TestClient(app, raise_server_exceptions=False)
 
     def post(self, client):
         return client.post('/ai/meal-plans', json=request_body())
@@ -49,7 +50,7 @@ class MealPlanGraphTest(unittest.TestCase):
         response = self.post(self.make([BAD, RESTRICTED]))
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.json['code'], 'AI_004')
+        self.assertEqual(response.json()['code'], 'AI_004')
 
     def test_retry_disabled(self):
         response = self.post(self.make([BAD, GOOD], retries=0))

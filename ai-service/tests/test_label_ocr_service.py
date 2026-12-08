@@ -10,6 +10,7 @@ from PIL import Image
 from mealfit_ai import create_app
 from mealfit_ai.services.label_ocr_service import LabelOcrService
 from tests.test_vision_api import image_bytes
+from fastapi.testclient import TestClient
 
 
 class LabelOcrServiceTest(unittest.TestCase):
@@ -115,11 +116,11 @@ class OcrVisionApiTest(unittest.TestCase):
         self.predictor.predict.return_value = self.dl
         with patch('mealfit_ai.load_dotenv'):
             self.app = create_app({'TESTING': True, 'VISION_PREDICTOR': self.predictor, 'OCR_PREDICTOR': self.ocr})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     # 같은 파일을 기존 API로 전송하고 이미지 저장은 수행하지 않음.
     def post(self):
-        return self.client.post('/ai/vision/ingredients', data={'image': (io.BytesIO(image_bytes()), 'x.png')})
+        return self.client.post('/ai/vision/ingredients', files={'image': ('x.png', io.BytesIO(image_bytes()))})
 
     # OCR과 모델이 충돌해도 각 출처와 확률을 그대로 보존함.
     def test_conflicting_sources(self):
@@ -127,8 +128,8 @@ class OcrVisionApiTest(unittest.TestCase):
             'candidates': [{'ingredientName': '당근', 'textConfidence': .8}], 'elapsedMs': 15}
         response = self.post()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['candidates'], self.dl['candidates'])
-        self.assertEqual(response.json['ocr']['candidates'][0]['ingredientName'], '당근')
+        self.assertEqual(response.json()['candidates'], self.dl['candidates'])
+        self.assertEqual(response.json()['ocr']['candidates'][0]['ingredientName'], '당근')
         self.assertNotIn('ocr', self.dl)
 
     # 오류·시간 초과·글자 없음에서도 Top-3를 그대로 반환함.
@@ -137,16 +138,16 @@ class OcrVisionApiTest(unittest.TestCase):
             self.ocr.recognize.return_value = {'status': status, 'candidates': [], 'elapsedMs': 0}
             response = self.post()
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(response.json['candidates'], self.dl['candidates'])
+            self.assertEqual(response.json()['candidates'], self.dl['candidates'])
         self.ocr.recognize.side_effect = RuntimeError('private text')
         response = self.post()
-        self.assertEqual(response.json['ocr']['status'], 'ERROR')
-        self.assertNotIn('private', response.get_data(as_text=True))
+        self.assertEqual(response.json()['ocr']['status'], 'ERROR')
+        self.assertNotIn('private', response.text)
 
     # 손상 이미지는 두 모델을 실행하기 전에 차단함.
     def test_invalid_image_never_calls_ocr(self):
         self.assertEqual(self.client.post('/ai/vision/ingredients',
-                         data={'image': (io.BytesIO(b'bad'), 'x.jpg')}).status_code, 400)
+                         files={'image': ('x.jpg', io.BytesIO(b'bad'))}).status_code, 400)
         self.ocr.recognize.assert_not_called()
         self.predictor.predict.assert_not_called()
 

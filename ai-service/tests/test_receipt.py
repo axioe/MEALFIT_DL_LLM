@@ -5,6 +5,7 @@ from PIL import Image
 
 from mealfit_ai import create_app
 from mealfit_ai.services.receipt_parser import parse_receipt, ordered_rows
+from fastapi.testclient import TestClient
 
 
 # 사진이나 개인정보 없이 가상의 OCR 행을 생성함
@@ -142,20 +143,21 @@ class ReceiptApiTest(unittest.TestCase):
 
     # 이미지 분석은 사용자 확인 후보만 반환함
     def test_success(self):
-        response = self.app.test_client().post('/ai/ocr/receipt', data={'image':(io.BytesIO(self.image),'receipt.png')})
+        response = TestClient(self.app, raise_server_exceptions=False).post('/ai/ocr/receipt', files={'image': ('receipt.png', io.BytesIO(self.image))})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['items'][0]['ingredientName'], '당근')
-        self.assertNotIn('storeName', response.json)
+        self.assertEqual(response.json()['items'][0]['ingredientName'], '당근')
+        self.assertNotIn('storeName', response.json())
 
     # 파일 누락·손상·불필요한 필드를 거부함
     def test_invalid_files(self):
-        for body in [{}, {'image':(io.BytesIO(b'bad'),'x.jpg')},
-                     {'image':(io.BytesIO(self.image),'x.png'), 'userId':'1'}]:
-            self.assertEqual(self.app.test_client().post('/ai/ocr/receipt', data=body).status_code, 400)
+        for files, fields in [({}, {}), ({'image': ('x.jpg', io.BytesIO(b'bad'))}, {}),
+                              ({'image': ('x.png', io.BytesIO(self.image))}, {'userId': '1'})]:
+            response = TestClient(self.app, raise_server_exceptions=False).post('/ai/ocr/receipt', files=files, data=fields)
+            self.assertEqual(response.status_code, 400)
 
     # 한도를 넘는 파일은 OCR 호출 전에 차단함
     def test_large(self):
-        response = self.app.test_client().post('/ai/ocr/receipt', data={'image':(io.BytesIO(b'x'*(10*1024**2+1)),'x.jpg')})
+        response = TestClient(self.app, raise_server_exceptions=False).post('/ai/ocr/receipt', files={'image': ('x.jpg', io.BytesIO(b'x'*(10*1024**2+1)))})
         self.assertEqual(response.status_code, 400)
         self.predictor.recognize.assert_not_called()
 
@@ -238,19 +240,17 @@ class ReceiptRuntimeRegressionTest(unittest.TestCase):
 
     # Windows의 실제 소켓에서도 같은 포트로 두 번째 서버 생성을 거부함
     def test_windows_port_collision_rejected(self):
-        import contextlib
+        import socket
         import app as entry
-        from flask import Flask
-        from werkzeug.serving import BaseWSGIServer, make_server
-        with patch.object(BaseWSGIServer, 'allow_reuse_address', True), patch('app.os.name', 'nt'):
-            entry.configure_local_server()
-            self.assertFalse(BaseWSGIServer.allow_reuse_address)
-            server = make_server('127.0.0.1', 0, Flask('port-test'))
+        with patch('app.os.name', 'nt'):
+            server = entry.create_server_socket('127.0.0.1', 0)
             try:
-                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-                    make_server('127.0.0.1', server.server_port, Flask('duplicate-test'))
+                self.assertEqual(server.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR), 0)
+                server.listen()
+                with self.assertRaises(OSError):
+                    entry.create_server_socket('127.0.0.1', server.getsockname()[1])
             finally:
-                server.server_close()
+                server.close()
 
 
 class ReceiptSecondStageTest(unittest.TestCase):
@@ -517,7 +517,7 @@ class ReceiptSecondStageTest(unittest.TestCase):
     def test_app_factory_starts_after_syntax_fix(self):
         from mealfit_ai import create_app
         app=create_app(dict(TESTING=True,OCR_PREDICTOR=Mock(),RECEIPT_PREDICTOR=Mock()))
-        self.assertEqual(app.test_client().get('/health').status_code,200)
+        self.assertEqual(TestClient(app, raise_server_exceptions=False).get('/health').status_code,200)
 
 
 if __name__ == '__main__':

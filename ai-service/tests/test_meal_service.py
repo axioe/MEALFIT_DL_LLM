@@ -6,6 +6,7 @@ from unittest.mock import patch
 from app import create_app, generate_meals
 from mealfit_ai.errors import ServiceError
 from mealfit_ai.services.meal_plan_service import SYSTEM_PROMPT, RESPONSE_SCHEMA
+from fastapi.testclient import TestClient
 
 
 def request_body(types=None):
@@ -35,7 +36,7 @@ class MealServiceTest(unittest.TestCase):
 
         self.app = create_app({'TESTING': True, 'LLM_BASE_URL': '', 'MEAL_GENERATOR': generator,
                                'TODAY': lambda: date(2026, 10, 22)})
-        self.client = self.app.test_client()
+        self.client = TestClient(self.app, raise_server_exceptions=False)
 
     def post(self):
         return self.client.post('/ai/meal-plans', json=self.body)
@@ -43,8 +44,8 @@ class MealServiceTest(unittest.TestCase):
     def test_three_meals_and_profile_inventory_forwarded(self):
         response = self.post()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([row['mealType'] for row in response.json], self.body['mealTypes'])
-        self.assertEqual(response.json[0]['ingredients'][0]['quantity'], '300.125')
+        self.assertEqual([row['mealType'] for row in response.json()], self.body['mealTypes'])
+        self.assertEqual(response.json()[0]['ingredients'][0]['quantity'], '300.125')
         self.assertEqual(self.received[0]['goal'], 'LOSE')
         self.assertEqual(self.received[0]['mealBudget'], 8000)
         self.assertEqual(self.received[0]['inventory'][0]['expirationStatus'], 'IMMINENT')
@@ -53,13 +54,13 @@ class MealServiceTest(unittest.TestCase):
     def test_single_meal_regeneration(self):
         self.body['mealTypes'] = ['LUNCH']
         self.result = response_body(['LUNCH'])
-        self.assertEqual(self.post().json[0]['mealType'], 'LUNCH')
+        self.assertEqual(self.post().json()[0]['mealType'], 'LUNCH')
 
     def test_two_requested_meals_keep_confirmed_meal(self):
         self.body['mealTypes'] = ['BREAKFAST', 'DINNER']
         self.body['keptMeals'] = ['확정 점심']
         self.result = response_body(['DINNER', 'BREAKFAST'])
-        self.assertEqual([row['mealType'] for row in self.post().json], self.body['mealTypes'])
+        self.assertEqual([row['mealType'] for row in self.post().json()], self.body['mealTypes'])
 
     def test_empty_inventory_and_optional_profile_supported(self):
         self.body.update(inventory=[], goal=None, cookTimeMin=None, mealBudget=None)
@@ -102,7 +103,7 @@ class MealServiceTest(unittest.TestCase):
     def test_restricted_ingredient_rejected(self):
         for name in ('땅콩 소스', '새우살'):
             self.result[0]['ingredients'][0]['name'] = name
-            self.assertEqual(self.post().json['code'], 'AI_004')
+            self.assertEqual(self.post().json()['code'], 'AI_004')
 
     def test_kept_and_duplicate_names_rejected(self):
         self.body['keptMeals'] = [self.result[0]['recipeName']]
@@ -125,16 +126,16 @@ class MealServiceTest(unittest.TestCase):
 
     def test_malformed_json_response_and_empty_result(self):
         for raw in ('not json', '{}', '[]', 'null'):
-            self.app.config['MEAL_GENERATOR'] = lambda *args: raw
+            self.app.state.config['MEAL_GENERATOR'] = lambda *args: raw
             self.assertEqual(self.post().status_code, 502)
 
     def test_timeout_uses_existing_error_contract(self):
         def timeout(*args):
             raise ServiceError(504, 'AI_005', 'AI 추천 응답 시간이 초과되었습니다. 다시 시도해 주세요.')
-        self.app.config['MEAL_GENERATOR'] = timeout
+        self.app.state.config['MEAL_GENERATOR'] = timeout
         response = self.post()
         self.assertEqual(response.status_code, 504)
-        self.assertEqual(response.json['code'], 'AI_005')
+        self.assertEqual(response.json()['code'], 'AI_005')
 
     def test_daily_generator_reuses_llm_client_with_distinct_schema(self):
         with patch('mealfit_ai.services.meal_plan_service.generate', return_value='[]') as generate:
@@ -143,8 +144,8 @@ class MealServiceTest(unittest.TestCase):
             self.assertEqual(generate.call_args.kwargs['response_schema'], RESPONSE_SCHEMA)
 
     def test_content_type_and_invalid_json(self):
-        self.assertEqual(self.client.post('/ai/meal-plans', data='{}').status_code, 415)
-        self.assertEqual(self.client.post('/ai/meal-plans', data='{', content_type='application/json').status_code, 400)
+        self.assertEqual(self.client.post('/ai/meal-plans', content='{}').status_code, 415)
+        self.assertEqual(self.client.post('/ai/meal-plans', content='{', headers={'Content-Type': 'application/json'}).status_code, 400)
 
 
 if __name__ == '__main__':
