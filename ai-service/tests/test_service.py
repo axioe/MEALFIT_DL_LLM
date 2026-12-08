@@ -46,6 +46,13 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(onion['inventory']['unit'], 'g')
         self.assertEqual(response.json()['source'], 'AI_GENERATED')
 
+    def test_food_containing_a_restricted_name_is_rejected(self):
+        raw = copy.deepcopy(RESPONSE)
+        raw['recipes'][0]['ingredients'].append({'name': '땅콩 버터', 'quantity': '10', 'unit': 'g'})
+        request = dict(BODY, allergies=['땅콩'], excludedIngredients=[], asOfDate='2026-10-22')
+        with self.assertRaises(ServiceError):
+            validate_response(json.dumps(raw, ensure_ascii=False), request)
+
     def test_invalid_json(self):
         self.assertEqual(self.client.post('/ai/quick-recipes', content='{', headers={'Content-Type': 'application/json'}).status_code, 400)
 

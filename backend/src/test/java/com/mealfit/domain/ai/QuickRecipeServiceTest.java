@@ -74,6 +74,16 @@ class QuickRecipeServiceTest {
         verify(inventory).findByUserIdAndStatusOrderByExpiryDateAsc(7L, LotStatus.ACTIVE);
         server.verify();
     }
+    @Test void searchesReferenceRecipesForEveryMealType() {
+        var references = mock(ReferenceRecipeRetriever.class);
+        var builder = RestClient.builder().baseUrl("http://flask.test");
+        MockRestServiceServer.bindTo(builder).build().expect(anything())
+                .andRespond(withSuccess(RESPONSE, MediaType.APPLICATION_JSON));
+        new QuickRecipeService(builder.build(), inventory, profiles, Validation.buildDefaultValidatorFactory().getValidator(),
+                mock(com.mealfit.domain.ai.service.AiUsageService.class), references).recommend(7L, request);
+        verify(references).retrieve(eq(List.of(MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER)),
+                anySet(), anyCollection(), anyCollection(), anyCollection(), eq(15), eq(false));
+    }
     @Test void rejectsOtherUsersOrMissingLotsBeforeAiCall() {
         assertThatThrownBy(() -> service.recommend(8L, request)).isInstanceOf(QuickRecipeException.class)
                 .satisfies(error -> assertThat(((QuickRecipeException) error).getStatus()).isEqualTo(400));

@@ -1,4 +1,5 @@
 import json
+import re
 from decimal import Decimal
 from mealfit_ai.errors import ServiceError
 from mealfit_ai.schemas.validation import text, quantity, decimal_text
@@ -49,6 +50,10 @@ def compare(item, inventory):
             'hasIncompatibleUnits': incompatible}
 
 
+def compact(name):
+    return re.sub(r'\s+', '', name).lower()
+
+
 def validate_response(raw, request):
     try:
         data = json.loads(raw, parse_float=Decimal)
@@ -56,6 +61,7 @@ def validate_response(raw, request):
         if not isinstance(recipes, list) or len(recipes) != request['recommendationCount']:
             raise ValueError()
         output = []
+        restricted = [compact(name) for name in request['allergies'] + request['excludedIngredients']]
         for recipe in recipes:
             minutes, servings = recipe['cookingMinutes'], recipe['servings']
             if type(minutes) is not int or not 1 <= minutes <= request['maxCookingMinutes'] or type(servings) is not int or servings <= 0:
@@ -65,7 +71,8 @@ def validate_response(raw, request):
                 raise ValueError()
             for item in recipe['ingredients']:
                 name, unit = text(item['name'], 'name', 100), text(item['unit'], 'unit', 20)
-                if name in request['allergies'] + request['excludedIngredients'] or name in seen:
+                # 하루 식단과 같은 기준: 제한 재료 이름을 포함한 식품도 거절한다 (예: 땅콩 → 땅콩버터)
+                if any(blocked in compact(name) for blocked in restricted) or name in seen:
                     raise ValueError()
                 seen.add(name)
                 ingredient = {'name': name, 'quantity': decimal_text(quantity(item['quantity'], 'quantity')), 'unit': unit}
