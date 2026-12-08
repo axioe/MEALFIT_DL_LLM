@@ -9,8 +9,10 @@ import com.mealfit.global.exception.*;
 import java.time.*;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -113,6 +115,7 @@ public class ExpiryPredictionService {
     }
 
     // 신규 입고 전 조회는 표준명·보관 방법·입고일만 서명하며 DB를 쓰지 않음.
+    @Transactional(propagation=Propagation.NOT_SUPPORTED)
     public Response previewStockIn(Long user,String name,StorageLocation storage,LocalDate stocked) {
         LocalDate today=LocalDate.now(ZONE);
         if(!enabled) throw new BusinessException(ErrorCode.EXPIRY_UNAVAILABLE);
@@ -150,13 +153,15 @@ public class ExpiryPredictionService {
     }
 
     // 입고 저장과 같은 트랜잭션에서 기준표를 다시 조회하고 수락·이력을 함께 확정함.
-    public void acceptStockIn(Long user,InventoryLot lot,StockInRequest request) {
+    // prepared는 잠금 전에 미리 조회한 기준표 결과(또는 그때의 오류)이며, 없으면 여기서 조회함.
+    public void acceptStockIn(Long user,InventoryLot lot,StockInRequest request,Supplier<Response> prepared) {
         var p=tokens.verify(request.acceptedExpiryProposalToken());
         if(!Objects.equals(p.userId(),user) || p.lotId()!=null || request.expiryDate()!=null
                 || Boolean.TRUE.equals(request.isOpened()) || request.openedDate()!=null
                 || !p.conditions().equals(stockInSnapshot(lot.getIngredientName(),lot.getStorageLocation(),lot.getStockedOn())))
             throw new BusinessException(ErrorCode.EXPIRY_CONFLICT);
-        var current=previewStockIn(user,lot.getIngredientName(),lot.getStorageLocation(),lot.getStockedOn());
+        var current=prepared!=null ? prepared.get()
+                : previewStockIn(user,lot.getIngredientName(),lot.getStorageLocation(),lot.getStockedOn());
         if(!current.predictable() || !p.referenceVersion().equals(current.referenceVersion())
                 || !p.ruleId().equals(current.ruleId()) || !p.date().equals(current.recommendedDate())
                 || p.minDays()!=current.recommendedMinDays() || p.maxDays()!=current.recommendedMaxDays())

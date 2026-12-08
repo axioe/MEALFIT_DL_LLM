@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,13 +56,19 @@ public class InventoryService {
 
     @Transactional
     public LotResponse stockIn(Long userId, StockInRequest request) {
+        return stockIn(userId, request, null);
+    }
+
+    /** prepared: 일괄 입고가 잠금 전에 조회해 둔 소비기한 기준표 결과 (없으면 null) */
+    @Transactional
+    public LotResponse stockIn(Long userId, StockInRequest request, Supplier<ExpiryPredictionService.Response> prepared) {
         InventoryLot lot = lotRepository.save(InventoryLot.builder()
                 .userId(userId).ingredientName(request.ingredientName().trim())
                 .quantity(request.quantity()).unit(request.unit().trim()).expiryDate(request.expiryDate())
                 .storageLocation(request.storageLocation()).minStockQty(request.minStockQty())
                 .memo(request.memo()).build());
         applyConditions(lot, request.stockedOn(), request.isOpened(), request.openedDate(), request.stockInSource());
-        if(request.acceptedExpiryProposalToken()!=null) expiryPredictions.acceptStockIn(userId,lot,request);
+        if(request.acceptedExpiryProposalToken()!=null) expiryPredictions.acceptStockIn(userId,lot,request,prepared);
         saveTransaction(userId, lot, InventoryTransactionType.STOCK_IN, request.quantity(), request.memo());
         return LotResponse.from(lot, LocalDate.now(ZoneId.of("Asia/Seoul")));
     }
