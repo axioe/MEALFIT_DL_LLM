@@ -2,13 +2,14 @@
 
 앱 구성은 mealfit_ai 패키지(create_app)에 있다. 테스트와 기존 호출부를 위해 create_app·generate_meals를 다시 내보낸다.
 """
+import logging
 import os
 import socket
 
 from mealfit_ai import create_app
 from mealfit_ai.services.meal_plan_service import generate_meals
 
-__all__ = ['create_app', 'generate_meals', 'get_port', 'create_server_socket']
+__all__ = ['create_app', 'generate_meals', 'get_port', 'create_server_socket', 'configure_logging']
 
 
 # 환경변수 포트를 검증하고 미설정 시 8000을 반환함
@@ -38,9 +39,21 @@ def create_server_socket(host, port):
     return sock
 
 
+# uvicorn은 자기 로거만 설정하므로, 따로 두지 않으면 서비스의 INFO(인식·OCR·자세·임베딩 처리 시간)가 남지 않는다
+def configure_logging():
+    logger = logging.getLogger('mealfit_ai')
+    logger.setLevel(logging.INFO)
+    logger.propagate = False  # 라이브러리가 루트 로거를 설정해도 두 번 찍히지 않게 함
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(name)s: %(message)s'))
+        logger.addHandler(handler)
+
+
 if __name__ == '__main__':
     import uvicorn
 
+    configure_logging()
     # 로컬은 127.0.0.1, 운영 컨테이너는 HOST=0.0.0.0 (docker-compose.prod.yml)으로 backend가 접근한다
     server_socket = create_server_socket(os.getenv('HOST', '127.0.0.1'), get_port())
     uvicorn.Server(uvicorn.Config(create_app(), log_level='info')).run(sockets=[server_socket])
