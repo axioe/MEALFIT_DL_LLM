@@ -45,7 +45,7 @@ class MealPlanGraphTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.assertIn('retryFeedback', self.calls[1])
 
-    def test_retry_waits_only_for_the_remaining_budget(self):
+    def test_retry_waits_only_for_the_remaining_time(self):
         from mealfit_ai.services import meal_plan_graph, meal_plan_service
         ticks = iter([0.0, 8.5, 8.5, 10.0])  # 첫 호출 8.5초, 재시도 1.5초
         outputs, timeouts = iter([BAD, GOOD]), []
@@ -57,7 +57,7 @@ class MealPlanGraphTest(unittest.TestCase):
         meal_plan_graph.run(meal_plan_service.validate_request(request_body(), date(2026, 10, 22)),
                             generator, meal_plan_service.validate_response, '', 'm',
                             max_retries=1, budget=18.0, clock=lambda: next(ticks))
-        self.assertEqual(timeouts, [None, 9.5])
+        self.assertEqual(timeouts, [None, 11.0])  # 18 + 1.5 - 8.5
 
     def test_restricted_ingredient_is_retried_then_accepted(self):
         self.assertEqual(self.post(self.make([RESTRICTED, GOOD])).status_code, 200)

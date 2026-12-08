@@ -8,7 +8,7 @@
   최종 검증은 여전히 Spring(IngredientRestriction)이 한다.
 - 재시도는 '응답 형식 검증 실패'에서만 한다. LLM 호출 오류(502·503·504)는 바로 올려 보낸다.
 - Spring 읽기 제한(기본 20초) 안에 끝내려고, 첫 시도에 쓴 시간의 두 배가 예산(LLM_TIMEOUT_SECONDS)을
-  넘으면 재시도하지 않는다. 재시도하는 호출에는 남은 시간만 제한으로 넘긴다.
+  넘으면 재시도하지 않는다. 재시도하는 호출의 제한은 예산 + 1.5초에서 쓴 시간을 뺀 값이다.
 """
 import time
 from typing import Any, Callable, Optional, TypedDict
@@ -20,6 +20,10 @@ from mealfit_ai.errors import ServiceError
 FEEDBACK = ('직전 응답이 검사에 실패했다. mealTypes의 끼니를 정확히 한 번씩, 지정한 형식의 JSON 배열로만 답한다. '
             'allergies·excludedIngredients와 그 재료를 포함한 식품, keptMeals와 같은 메뉴명, '
             '요청 servings·cookTimeMin을 벗어나는 값을 쓰지 않는다.')
+
+
+# 재시도 호출은 예산(18초)보다 조금 더 기다린다. 합계 19.5초로 Spring 읽기 제한(20초)보다는 짧다
+RETRY_GRACE_SECONDS = 1.5
 
 
 class MealState(TypedDict):
@@ -41,8 +45,8 @@ def build_graph(generator: Callable[..., str], validator: Callable[[str, dict], 
         if state['feedback']:
             body['retryFeedback'] = state['feedback']
         started = clock()
-        # 호출 오류는 그대로 올라간다. 재시도는 남은 예산만큼만 기다린다 (첫 호출은 기본 제한 = 예산)
-        limit = {'timeout': state['budget'] - state['spent']} if state['attempt'] else {}
+        # 호출 오류는 그대로 올라간다. 재시도는 남은 시간만큼만 기다린다 (첫 호출은 기본 제한 = 예산)
+        limit = {'timeout': state['budget'] + RETRY_GRACE_SECONDS - state['spent']} if state['attempt'] else {}
         raw = generator(body, base_url, model, **limit)
         return {'raw': raw, 'attempt': state['attempt'] + 1, 'spent': state['spent'] + clock() - started}
 
