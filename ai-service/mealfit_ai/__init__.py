@@ -71,7 +71,8 @@ def create_app(config=None):
     settings.update(POSE_MODEL_DIR=os.getenv('POSE_MODEL_DIR', ''),
                     POSE_MODEL_VERSION=os.getenv('POSE_MODEL_VERSION', 'pose-20261123-41'))
     # 영수증·사진 인식 원격 위임(선택). 비우면 기존 로컬 처리, 실패해도 로컬 처리로 대체한다
-    settings.update(RECOGNITION_BASE_URL=os.getenv('RECOGNITION_BASE_URL', ''))
+    settings.update(RECOGNITION_BASE_URL=os.getenv('RECOGNITION_BASE_URL', ''),
+                    RECOGNITION_TIMEOUT_SECONDS=float(os.getenv('RECOGNITION_TIMEOUT_SECONDS') or 0))  # 0이면 기본 12초
     # 레시피 임베딩(RAG 2단계): bge-m3는 팀 GPU PC에서만 실행한다. 운영 EC2는 비워 두고 RECOGNITION_BASE_URL로 위임한다
     settings.update(EMBEDDING_MODEL=os.getenv('EMBEDDING_MODEL', ''), EMBEDDING_DEVICE=os.getenv('EMBEDDING_DEVICE', ''),
                     EMBEDDING_MODEL_VERSION=os.getenv('EMBEDDING_MODEL_VERSION', 'bge-m3'))
