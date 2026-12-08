@@ -73,7 +73,7 @@ public class QuickRecipeService {
             throw new QuickRecipeException(400, "QUICK_AI_001", "알레르기·제외 조건에 해당하는 재료는 선택할 수 없습니다.");
         // RAG 1단계: 선택한 재료를 쓰고 시간 안에 끝나는 안전한 검수 레시피를 참고 자료로 함께 보낸다
         List<ReferenceRecipe> referenceRecipes = references == null ? List.of() : references.retrieve(
-                List.of(MealType.BREAKFAST, MealType.LUNCH), profile.restrictedIngredients(),
+                List.of(MealType.values()), profile.restrictedIngredients(),
                 lots.stream().map(InventoryLot::getIngredientName).toList(),
                 lots.stream().filter(lot -> lot.expirationStatus(today) == ExpirationStatus.TODAY || lot.expirationStatus(today) == ExpirationStatus.IMMINENT)
                         .map(InventoryLot::getIngredientName).toList(),

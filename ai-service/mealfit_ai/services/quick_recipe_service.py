@@ -32,6 +32,21 @@ def normalized(amount, unit):
     return (amount * conversion[1], conversion[0]) if conversion else (amount, unit)
 
 
+STANDARD_NAMES = {'계란': '달걀', 'egg': '달걀', 'milk': '우유', '쇠고기': '소고기'}
+
+
+def _normalize(value):
+    return ''.join(str(value).split()).lower()
+
+
+def violates_restriction(name, restricted):
+    """Spring IngredientRestriction.violations와 같은 규칙: 표준명 일치 또는 재료명이 금지어를 포함하면 위반."""
+    normalized = _normalize(name)
+    terms = [term for term in (_normalize(r) for r in restricted) if term]
+    standard = {STANDARD_NAMES.get(term, term) for term in terms}
+    return STANDARD_NAMES.get(normalized, normalized) in standard or any(term in normalized for term in terms)
+
+
 def compare(item, inventory):
     need, base = normalized(Decimal(item['quantity']), item['unit'])
     available, incompatible = Decimal(0), False
@@ -65,7 +80,7 @@ def validate_response(raw, request):
                 raise ValueError()
             for item in recipe['ingredients']:
                 name, unit = text(item['name'], 'name', 100), text(item['unit'], 'unit', 20)
-                if name in request['allergies'] + request['excludedIngredients'] or name in seen:
+                if violates_restriction(name, request['allergies'] + request['excludedIngredients']) or name in seen:
                     raise ValueError()
                 seen.add(name)
                 ingredient = {'name': name, 'quantity': decimal_text(quantity(item['quantity'], 'quantity')), 'unit': unit}
