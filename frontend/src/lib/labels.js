@@ -19,6 +19,11 @@ export const EXERCISE_FOCUS_LABEL = {
   FULL: '전신', CARDIO: '유산소', MOBILITY: '가동성',
 }
 
+/** 운동 세션 중심 부위 (SessionFocus 라벨과 같다) */
+export const SESSION_FOCUS_LABEL = {
+  FULL_BODY: '전신', UPPER: '상체', LOWER: '하체', CORE_CARDIO: '유산소·코어', DEFAULT: '기본 루틴', RECOVERY: '회복',
+}
+
 export const EXERCISE_EQUIPMENT_LABEL = {
   BODYWEIGHT: '맨몸', MAT: '매트', DUMBBELL: '덤벨', BAND: '밴드',
   PULLUP_BAR: '철봉', FOAM_ROLLER: '폼롤러', KETTLEBELL: '케틀벨', BARBELL: '바벨',

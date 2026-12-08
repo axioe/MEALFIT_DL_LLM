@@ -122,7 +122,8 @@ class WorkoutRoutineApiTest {
         assertThat(sessions).hasSize(3);
         assertThat(sessions).extracting(day -> day.get("dayOfWeek").asText()).containsExactly("MON", "WED", "FRI");
         for (JsonNode day : sessions) {
-            assertThat(day.get("durationMinutes").asInt()).isBetween(1, 30);
+            // 세션 시간은 고른 목표 시간 그대로 (추정치로 내려가면 화면 시간 칩이 갈라진다)
+            assertThat(day.get("durationMinutes").asInt()).isEqualTo(30);
             assertThat(day.get("exercises")).isNotEmpty();
             for (String code : codes(day)) {
                 assertThat(equipmentOf(code)).isIn("BODYWEIGHT", "DUMBBELL");
