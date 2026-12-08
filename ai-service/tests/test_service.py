@@ -46,13 +46,6 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(onion['inventory']['unit'], 'g')
         self.assertEqual(response.json()['source'], 'AI_GENERATED')
 
-    def test_food_containing_a_restricted_name_is_rejected(self):
-        raw = copy.deepcopy(RESPONSE)
-        raw['recipes'][0]['ingredients'].append({'name': '땅콩 버터', 'quantity': '10', 'unit': 'g'})
-        request = dict(BODY, allergies=['땅콩'], excludedIngredients=[], asOfDate='2026-10-22')
-        with self.assertRaises(ServiceError):
-            validate_response(json.dumps(raw, ensure_ascii=False), request)
-
     def test_invalid_json(self):
         self.assertEqual(self.client.post('/ai/quick-recipes', content='{', headers={'Content-Type': 'application/json'}).status_code, 400)
 
@@ -110,6 +103,23 @@ class ServiceTests(unittest.TestCase):
         for field in ['allergies', 'excludedIngredients']:
             body = copy.deepcopy(BODY); body[field] = ['달걀']
             self.assertEqual(self.send(body).status_code, 502)
+
+    def test_restriction_matches_partial_and_synonym_names(self):
+        cases = [('땅콩', '땅콩버터'), ('땅콩', ' 땅콩 '), ('달걀', '계란'), ('계란', '달걀'), ('우유', 'Milk')]
+        for restricted, name in cases:
+            for field in ['allergies', 'excludedIngredients']:
+                with self.subTest(restricted=restricted, name=name, field=field):
+                    body = copy.deepcopy(BODY); body[field] = [restricted]
+                    response = copy.deepcopy(RESPONSE)
+                    response['recipes'][0]['ingredients'].append({'name': name, 'quantity': '1', 'unit': '개'})
+                    # 달걀이 금지 대상일 때는 기존 재료도 걸리므로 선택 재료와 무관하게 거부돼야 한다
+                    with self.assertRaises(ServiceError):
+                        validate_response(json.dumps(response), validate_request(body, TODAY))
+
+    def test_restriction_allows_unrelated_ingredients(self):
+        body = copy.deepcopy(BODY); body['excludedIngredients'] = ['땅콩']
+        result = validate_response(json.dumps(RESPONSE), validate_request(body, TODAY))
+        self.assertEqual(len(result['recipes']), 1)
 
     def test_invalid_ai_json(self):
         self.app.state.config['GENERATOR'] = lambda *_: '비밀 예외 내용'
