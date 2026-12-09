@@ -17,8 +17,9 @@
 
 ## 그림
 
-- `frontend/public/workout/body-front.webp`, `body-back.webp` (1024×1536)
+- `frontend/public/body-map/body-front.webp`, `body-back.webp` (1024×1536)
 - 출처: 팀원(유지훈)이 직접 만든 그림. 팀 프로젝트에서 자유롭게 사용한다.
+- 폴더 이름 주의: `public/` 바로 아래 폴더는 화면 주소와 겹치면 안 된다. 예전에 `public/workout/`에 두었더니 운영 nginx(`try_files $uri $uri/ /index.html`)가 `/workout` 새로고침을 폴더로 처리해 403이 났다. 그래서 `public/body-map/`에 둔다 (테스트 `publicPaths.test.mjs`가 막는다).
 - 색칠: 그림 파일은 고치지 않는다. 같은 크기의 라벨 지도 `body-front-muscles.png`, `body-back-muscles.png`(흑백, 픽셀 값 = (근육 순서+1)×16, 0은 근육 아님)를 화면이 읽어, 고른 근육 픽셀만 그림 위 canvas에 칠한다. 그래서 색이 그림의 근육 윤곽선 안쪽만 채운다.
 - 라벨 지도는 그림의 근육 면(윤곽선 안의 진한 회색)을 연결된 덩어리로 나눈 뒤, 근육 위치를 대략 잡은 다각형과 겹치는 정도로 근육을 정해 만든다. 뒷면 허리는 그림에 근육 면이 없어 광배 사이 피부 면을 칠하고, 뒷면 목은 승모근 면과 붙어 있어 따로 칠하지 않는다(앞면 목만 칠함).
 
@@ -71,7 +72,7 @@ REGIONS = {
 
 root = sys.argv[1]
 for view, regs in REGIONS.items():
-    im = Image.open(f'{root}/public/workout/body-{view}.webp').convert('RGBA')
+    im = Image.open(f'{root}/public/body-map/body-{view}.webp').convert('RGBA')
     rgba = np.asarray(im).astype(int)
     lum = rgba[..., :3].mean(axis=2)
     fill = (rgba[..., 3] > 200) & (lum >= 118) & (lum <= 176)  # 근육 면(진한 회색). 피부 ~200, 윤곽선은 더 어둡다
@@ -103,7 +104,7 @@ for view, regs in REGIONS.items():
     if 'LOWER_BACK' in masks:
         # 뒷면 허리는 그림에 근육 면이 따로 없다: 광배 사이 피부 면을 윤곽선 안쪽만 칠한다
         out[(rgba[..., 3] > 200) & (lum > 176) & masks['LOWER_BACK'] & (out == 0)] = (ORDER.index('LOWER_BACK') + 1) * 16
-    Image.fromarray(out, 'L').save(f'{root}/public/workout/body-{view}-muscles.png', optimize=True)
+    Image.fromarray(out, 'L').save(f'{root}/public/body-map/body-{view}-muscles.png', optimize=True)
     print(view, {m: int((out == (ORDER.index(m) + 1) * 16).sum()) for m in masks})
 ```
 
