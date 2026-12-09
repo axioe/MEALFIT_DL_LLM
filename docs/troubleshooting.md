@@ -28,6 +28,7 @@
 | TS-20261127-02 | 작은 화면에서 냉장고 메뉴와 장보기 입력란이 화면 밖으로 밀림 | frontend | 해결 |
 | TS-20261201-03 | 영수증 OCR의 중량·용량 단위 인식 오류 | ai-service / backend / frontend | 부분 해결 |
 | TS-20261201-04 | OCR 모델 비교와 PP-OCRv5 보조 인식 도입 | ai-service / ml | 부분 해결 |
+| TS-20261209-01 | 운동 화면에서 새로고침하면 403 Forbidden | frontend / 배포 | 해결 |
 
 ## 양식 (복사해서 "기록" 맨 아래에 붙여 넣기)
 
@@ -216,3 +217,16 @@
 | 관련 | TS-20261201-01 / TS-20261201-03 / receipt_unit_service.py / receipt_unit_worker.py / receipt_ocr_service.py / mealfit_ai/__init__.py / docs/ingredient-ocr.md / 측정 결과는 저장소 밖 model_comparison_20261201, auxiliary_integration_20261201_v4_final |
 
 한계(2026-12-01): 동시 요청 시험에서 503·504가 발생한 뒤 다음 요청은 복구됨. 모든 요청의 8초 안 처리는 보장하지 못함. 보조 프로세스가 메모리를 약 315MB 더 쓰므로 운영 서버 여유 메모리를 검토한 뒤 운영 활성화를 팀과 결정해야 함. 합성 55장의 품목 F1·p95 목표는 미달임. TS-20261201-03에서 재인식 대상을 최대 8곳으로 늘린 뒤의 처리 시간은 가상마트 B 1장(전체 3.3초)만 측정했고 55장 재측정은 하지 않음.
+
+### TS-20261209-01 운동 화면에서 새로고침하면 403 Forbidden
+
+| 항목 | 내용 |
+|---|---|
+| 작성일 / 작성자 | 2026-12-09 / 유지훈 (Claude Code) |
+| 영역 / 상태 | frontend / 배포 / 해결 |
+| 증상 | 운영(https://mealfitdl.duckdns.org)에서 운동 화면을 새로고침하거나 주소를 직접 입력하면 주소가 `/workout/`로 바뀌며 nginx `403 Forbidden`이 뜬다. 앱 안에서 메뉴로 이동하면 정상이다. |
+| 발생 상황 | 운동 근육 그림 기능(PR #133)이 main에 배포된 뒤. 로컬 Vite 개발 서버에서는 나타나지 않는다. |
+| 원인 | 근육 그림을 `frontend/public/workout/`에 두어 빌드 결과에 `dist/workout/` 폴더가 생겼다. 운영 nginx(`frontend/nginx/app.conf`)의 `try_files $uri $uri/ /index.html`이 `/workout` 요청을 그 폴더로 처리해 `/workout/`로 보내고, 폴더에 index.html이 없어 403을 돌려줬다. |
+| 해결 | 그림 폴더를 `frontend/public/body-map/`으로 옮기고 `BodyMuscleMap.jsx` 경로를 바꿨다. 빌드 결과에 `workout` 폴더가 없는 것을 확인했다. |
+| 재발 방지 | `frontend/tests/publicPaths.test.mjs`: public 바로 아래 폴더 이름이 라우터 주소 첫 마디와 겹치면 실패한다(`public/workout`을 만들어 실패하는 것 확인). `docs/workout-exercise-muscles.md`에 주의 문구 추가. |
+| 관련 | frontend/src/components/workout/BodyMuscleMap.jsx, frontend/nginx/app.conf |

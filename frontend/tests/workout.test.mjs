@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ALTERNATIVES_PAGE_SIZE, MUSCLE_FILL, highlightedMuscles, muscleLayerPixels, muscleOfLabel, muscleSummary, muscleTargetCodes, phaseOfField, FOCUS_ADJUST_OPTIONS, alternativeDetailText, paginate, buildLogBody, canRemoveExercise, exerciseDoseText, sessionExerciseIndex, clampDoneSets, deriveLogStatus, exerciseChecklist, exerciseProgress, exerciseProgressText, needsNewRoutine, sessionFocusLabel, sessionMinuteOptions } from '../src/models/workout.js'
+import { ALTERNATIVES_PAGE_SIZE, dayChipNote, emptyDayText, firstWeekNotice, isBeforeRoutineStart, MUSCLE_FILL, highlightedMuscles, muscleLayerPixels, muscleOfLabel, muscleSummary, muscleTargetCodes, phaseOfField, FOCUS_ADJUST_OPTIONS, alternativeDetailText, paginate, buildLogBody, canRemoveExercise, exerciseDoseText, sessionExerciseIndex, clampDoneSets, deriveLogStatus, exerciseChecklist, exerciseProgress, exerciseProgressText, needsNewRoutine, sessionFocusLabel, sessionMinuteOptions } from '../src/models/workout.js'
 
 test('활성 루틴이 없으면 새 루틴을 만들어야 한다', () => {
   assert.equal(needsNewRoutine(undefined, '2026-12-08'), true)
@@ -191,4 +191,51 @@ test('muscleLayerPixels: 고른 근육 픽셀만 역할 색으로 칠하고 나�
   assert.deepEqual([...out.slice(0, 4)], [...MUSCLE_FILL.PRIMARY])
   assert.deepEqual([...out.slice(4, 8)], [...MUSCLE_FILL.SECONDARY])
   assert.deepEqual([...out.slice(8, 16)], [0, 0, 0, 0, 0, 0, 0, 0])
+})
+
+// [첫 주] 주 중간(수요일)에 주 4일(월·화·목·금) 루틴을 만든 경우
+const WEEK = (overrides = {}) => ({
+  startDate: '2026-12-09',
+  daysPerWeek: 4,
+  days: [
+    { date: '2026-12-07', isRestDay: false, sessionId: null },
+    { date: '2026-12-08', isRestDay: false, sessionId: null },
+    { date: '2026-12-09', isRestDay: true, sessionId: null },
+    { date: '2026-12-10', isRestDay: false, sessionId: 11 },
+    { date: '2026-12-11', isRestDay: false, sessionId: 12 },
+    { date: '2026-12-12', isRestDay: true, sessionId: null },
+    { date: '2026-12-13', isRestDay: true, sessionId: null },
+  ],
+  ...overrides,
+})
+
+test('루틴 시작일 전 날짜는 휴식일이 아니라 시작 전으로 표시한다', () => {
+  const routine = WEEK()
+  assert.equal(isBeforeRoutineStart(routine, '2026-12-08'), true)
+  assert.equal(isBeforeRoutineStart(routine, '2026-12-09'), false)
+  assert.equal(isBeforeRoutineStart({}, '2026-12-08'), false)
+  assert.deepEqual(routine.days.map((day) => dayChipNote(routine, day)), ['시작 전', '시작 전', '휴식', '', '', '휴식', '휴식'])
+})
+
+test('운동 없는 날 카드: 시작 전 / 오늘·다른 날 휴식 문구를 구분한다', () => {
+  const routine = WEEK()
+  const [mon, , wed, , , sat] = routine.days
+  assert.equal(emptyDayText(routine, mon, '2026-12-09').title, '루틴 시작 전이에요')
+  assert.match(emptyDayText(routine, mon, '2026-12-09').description, /12월 9일.*부터 루틴이 시작돼요/)
+  assert.equal(emptyDayText(routine, wed, '2026-12-09').title, '오늘은 쉬는 날이에요')
+  assert.equal(emptyDayText(routine, sat, '2026-12-09').title, '이날은 쉬는 날이에요')
+  assert.equal(emptyDayText(routine, { date: '2026-12-10', isRestDay: false }, '2026-12-09').title, '이날은 예정된 운동이 없어요')
+})
+
+test('시작한 주에 운동일이 모자라면 첫 주 안내를 보여 준다', () => {
+  assert.equal(firstWeekNotice(WEEK()), '이번 주는 수요일부터 시작해 목·금 2일만 있어요. 다음 주부터 주 4일로 운동해요.')
+  const none = WEEK({ startDate: '2026-12-12', days: WEEK().days.map((day) => ({ ...day, sessionId: null })) })
+  assert.equal(firstWeekNotice(none), '이번 주는 토요일부터 시작해 남은 운동일이 없어요. 다음 주부터 주 4일로 운동해요.')
+})
+
+test('운동일이 다 있거나 시작한 주가 아니면 첫 주 안내가 없다', () => {
+  const full = WEEK({ startDate: '2026-12-07', days: WEEK().days.map((day, i) => [0, 1, 3, 4].includes(i) ? { ...day, sessionId: 20 + i, isRestDay: false } : day) })
+  assert.equal(firstWeekNotice(full), '')
+  assert.equal(firstWeekNotice(WEEK({ startDate: '2026-12-01' })), '')
+  assert.equal(firstWeekNotice(undefined), '')
 })
