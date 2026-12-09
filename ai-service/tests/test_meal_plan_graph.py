@@ -59,6 +59,13 @@ class MealPlanGraphTest(unittest.TestCase):
                             max_retries=1, budget=18.0, clock=lambda: next(ticks))
         self.assertEqual(timeouts, [None, 11.0])  # 18 + 1.5 - 8.5
 
+    def test_cook_time_range_is_part_of_the_response_schema(self):
+        from mealfit_ai.services import meal_plan_service
+        for requested, maximum in ((20, 20), (None, 300)):
+            field = meal_plan_service.response_schema({'cookTimeMin': requested})['items']['properties']['cookTimeMin']
+            self.assertEqual((field['minimum'], field['maximum']), (1, maximum))
+        self.assertNotIn('maximum', meal_plan_service.RESPONSE_SCHEMA['items']['properties']['cookTimeMin'])
+
     def test_restricted_ingredient_is_retried_then_accepted(self):
         self.assertEqual(self.post(self.make([RESTRICTED, GOOD])).status_code, 200)
 

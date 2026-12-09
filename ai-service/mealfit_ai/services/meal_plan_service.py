@@ -1,3 +1,4 @@
+import copy
 import json
 import re
 from datetime import date
@@ -142,7 +143,14 @@ def validate_response(raw, request):
         raise ServiceError(502, 'AI_004', 'AI 식단 응답 형식을 확인하지 못했습니다. 다시 시도해 주세요.') from None
 
 
+def response_schema(request):
+    """조리 시간 범위를 응답 형식에도 넣는다. 범위 밖 값이 첫 검증 실패의 주원인이었다."""
+    schema = copy.deepcopy(RESPONSE_SCHEMA)
+    schema['items']['properties']['cookTimeMin'].update(minimum=1, maximum=request.get('cookTimeMin') or 300)
+    return schema
+
+
 def generate_meals(request, base_url, model, *, timeout=None):
     """하루 식단 프롬프트·응답 스키마로 자체 LLM을 호출한다."""
-    return generate(request, base_url, model, system_prompt=SYSTEM_PROMPT, response_schema=RESPONSE_SCHEMA,
+    return generate(request, base_url, model, system_prompt=SYSTEM_PROMPT, response_schema=response_schema(request),
                     timeout=timeout)
