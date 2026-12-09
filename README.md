@@ -101,7 +101,7 @@
 <h2 align="center">📅 일정</h2>
 
 <p align="center">
-  <img src="docs/images/readme-schedule.png" alt="WBS 기준 일정: 1단계 기획·설계, 2단계 핵심 기능, 3단계 통합·연동, 4단계 테스트·배포 (2026-11-16 ~ 12-11)" width="100%">
+  <img src="docs/images/readme-schedule.png" alt="WBS 기준 일정: 1단계 기획·설계, 2단계 핵심 기능, 3단계 통합·연동, 4단계 테스트·배포 (2026-11-16 ~ 12-14)" width="100%">
 </p>
 <br>
 
