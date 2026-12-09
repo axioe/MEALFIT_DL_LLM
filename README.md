@@ -17,14 +17,9 @@
 <a name="results"></a>
 <h2 align="center">🏆 핵심 성과</h2>
 
-<table align="center">
-  <tr>
-    <td align="center" width="25%"><h2>194건</h2><b>자동화 테스트</b><br><sub>실패 0건</sub></td>
-    <td align="center" width="25%"><h2>563ms</h2><b>3끼 추천 p95</b><br><sub>기준 15초</sub></td>
-    <td align="center" width="25%"><h2>23종</h2><b>알레르기 차단</b><br><sub>식약처 19 + 예고 4</sub></td>
-    <td align="center" width="25%"><h2>2,481개</h2><b>검수 레시피</b><br><sub>AI 실패 시 대체</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/readme-results.png" alt="핵심 성과: 자동화 테스트 194건 실패 0건, 하루 3끼 추천 p95 563ms, 알레르기 23종 차단, 검수 레시피 2,481개" width="100%">
+</p>
 
 <details>
 <summary><b>측정 조건과 설명 보기</b></summary>
@@ -46,59 +41,9 @@
 <a name="features"></a>
 <h2 align="center">🧩 핵심 기능</h2>
 
-```mermaid
-flowchart LR
-    A["📷 사진·영수증 인식"] --> B["🧊 냉장고 재고"] --> C["🛡️ 알레르기 필터"] --> D["🤖 자체 LLM + RAG"] --> E["✅ 서버 검증"]
-```
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🤖 자체 LLM 레시피</h3>
-      <b>외부 AI API 없이</b> 3끼·15분 요리 생성<br>
-      FastAPI · Spring 2중 검증<br>
-      RAG + LangGraph 재시도<br>
-      실패하면 검수 레시피로 대체
-    </td>
-    <td width="50%" valign="top">
-      <h3>📷 냉장고 인식</h3>
-      <b>사진 인식</b> Top-1 82.9% · Top-3 93.7%<br>
-      <b>영수증 OCR</b> 품목 F1 0.818 <sub>(목표 0.85 미달)</sub><br>
-      <b>소비기한</b> 공공 기준표 권장 날짜<br>
-      확인 후 입고
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>🛡️ 알레르기 필터</h3>
-      고시 23종 선택 + 직접 입력<br>
-      연결 재료까지 추천에서 제외<br>
-      <b>AI 추천 통과 7% → 100%</b><br>
-      <sub>밀·알류 계정, 합성 요청 기준</sub>
-    </td>
-    <td valign="top">
-      <h3>🏋️ 운동 루틴·자세 판별</h3>
-      <b>규칙 엔진</b>이 요일별 루틴 생성<br>
-      영상 대신 관절 좌표만 전송<br>
-      41종 자세 판정 · 평균 정확도 0.778<br>
-      완료 기록 · 주간 현황
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>🔍 통합 검색</h3>
-      회원 데이터 6개 대상을 한 번에<br>
-      비로그인은 레시피·운동<br>
-      재료 별칭까지 넓혀 검색
-    </td>
-    <td valign="top">
-      <h3>📊 대시보드·계정</h3>
-      오늘의 식단·섭취·운동 요약<br>
-      임박 재료 · 부족분 안내<br>
-      이메일 인증 · 소셜 로그인
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/readme-features.png" alt="핵심 기능 6가지: 자체 LLM 레시피, 냉장고 인식, 알레르기 필터, 운동 루틴·자세 판별, 통합 검색, 대시보드·계정" width="100%">
+</p>
 
 <details>
 <summary><b>기능별 상세 설명 보기</b></summary>
@@ -139,128 +84,25 @@ flowchart LR
 <a name="stack"></a>
 <h2 align="center">🛠 기술 스택</h2>
 
-<div align="center">
-
-**Frontend**<br>
-![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![TanStack Query](https://img.shields.io/badge/TanStack_Query-FF4154?style=for-the-badge&logo=reactquery&logoColor=white)
-![Zustand](https://img.shields.io/badge/Zustand-4B3832?style=for-the-badge)
-
-**Backend**<br>
-![Java](https://img.shields.io/badge/Java_21-E76F00?style=for-the-badge&logo=openjdk&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot_3.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
-![Spring Security](https://img.shields.io/badge/Spring_Security_JWT-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)
-![JPA](https://img.shields.io/badge/JPA-59666C?style=for-the-badge&logo=hibernate&logoColor=white)
-![Flyway](https://img.shields.io/badge/Flyway-CC0200?style=for-the-badge&logo=flyway&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL_16_+_pgvector-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
-
-**AI**<br>
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
-![Ollama](https://img.shields.io/badge/Ollama_gemma4:e2b-000000?style=for-the-badge&logo=ollama&logoColor=white)
-![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
-![RAG](https://img.shields.io/badge/RAG-검수_레시피_참고-2f8f5b?style=for-the-badge)
-![bge-m3](https://img.shields.io/badge/bge--m3_검색-구현,_운영_미적용-9e9e9e?style=for-the-badge)
-
-**Infra · CI/CD · 협업**<br>
-![AWS EC2](https://img.shields.io/badge/AWS_EC2-FF9900?style=for-the-badge)
-![Amazon RDS](https://img.shields.io/badge/Amazon_RDS-527FFF?style=for-the-badge)
-![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-![Nginx](https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white)
-![Let's Encrypt](https://img.shields.io/badge/Let's_Encrypt-003A70?style=for-the-badge&logo=letsencrypt&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
-![Jira](https://img.shields.io/badge/Jira-0052CC?style=for-the-badge&logo=jira&logoColor=white)
-
-</div>
-
-```mermaid
-flowchart LR
-    U["브라우저"] -->|HTTPS 80·443| N["Nginx<br>정적 파일 · /api 전달"]
-    N --> S["Spring Boot"]
-    S --> DB[("PostgreSQL<br>Amazon RDS")]
-    S -->|추천 요청 · 응답 재검증| AI["FastAPI AI 서비스"]
-    AI --> GPU["팀 GPU PC<br>Ollama · 인식"]
-```
-
+<p align="center">
+  <img src="docs/images/readme-stack.png" alt="기술 스택: React, Spring Boot, PostgreSQL(RDS), FastAPI, Ollama, LangGraph, AWS EC2, Docker, GitHub Actions 및 요청 흐름" width="100%">
+</p>
 <br>
 
 <a name="team"></a>
 <h2 align="center">👥 팀 구성</h2>
 
-<p align="center"><sub>6인 팀 프로젝트 · 2026-11-16 ~ 12-11 · WBS(2026-12-08) 담당 기준</sub></p>
-
-| 팀원 | 역할 | 이번 프로젝트에서 맡은 일 |
-|---|---|---|
-| **김영현** | PL | 시스템 설계, PostgreSQL·RDS, EC2·HTTPS·CI/CD, 원격 GPU 연결, 알레르기 필터, 통합 검색 API |
-| 백가연 | PM | 요구사항·UI 설계, 인수 시나리오·검수, 화면 연결·대시보드 화면, 식단·LLM 레시피 |
-| 김수현 | 냉장고 · DL | 재고 관리, 식재료 사진 인식, 영수증 인식, 소비기한 예측, 학습 데이터 |
-| 박희진 | LLM · AI 연동 | 자체 LLM 서빙·레시피 생성, 검색 참고 자료(RAG)·임베딩, 식단·장보기·조리 연동 |
-| 유지훈 | 운동 · 자세 판별 | 운동 규칙 엔진, 자세 판별 모델·API·화면, AI 서비스 FastAPI 전환 |
-| 최원석 | 계정 · 대시보드 | 인증·소셜 로그인·프로필, 운동 문장 해석·기록, 대시보드 API |
-
-<details>
-<summary><b>김영현(PL)이 한 일 보기</b></summary>
-
-<br>
-
-- PRD·TRD·SDD 설계 문서를 개정하고, 결정 항목과 Jira 이슈를 연결해 추적했다.
-- PostgreSQL 16(+pgvector)·Amazon RDS 환경과 Flyway 마이그레이션을 구성했다.
-- EC2·Docker·Nginx·HTTPS 운영 구성과, 원격 GPU PC를 잇는 역방향 SSH 터널 연결을 맡았다.
-- 알레르기 필터링과 통합 검색 API를 구현하고, 검수 레시피를 정비했다.
-- 운영 반영을 맡아 머지 전에 운영 DB 스냅샷을 만들었다.
-
-</details>
-
+<p align="center">
+  <img src="docs/images/readme-team.png" alt="팀 구성: 김영현(PL), 백가연(PM), 김수현(냉장고·DL), 박희진(LLM·AI 연동), 유지훈(운동·자세 판별), 최원석(계정·대시보드)" width="100%">
+</p>
 <br>
 
 <a name="schedule"></a>
 <h2 align="center">📅 일정</h2>
 
-<p align="center"><sub>2026-11-16 ~ 12-11 · WBS(2026-12-08) 계획 기준 · 완료일 포함</sub></p>
-
-```mermaid
-%%{init: {"gantt": {"leftPadding": 120, "barHeight": 22, "barGap": 6, "topPadding": 44, "fontSize": 12, "sectionFontSize": 13, "gridLineStartPadding": 30}}}%%
-gantt
-    dateFormat YYYY-MM-DD
-    axisFormat %m/%d
-    tickInterval 1week
-    weekday monday
-    todayMarker off
-
-    section 1단계 기획·설계
-    착수 산출물            :a1, 2026-11-16, 2026-11-21
-    분석                   :a2, 2026-11-16, 2026-11-19
-    설계                   :a3, 2026-11-16, 2026-11-21
-    결정 항목 D14–D20      :a4, 2026-11-18, 2026-11-28
-    개발 환경              :a5, 2026-11-17, 2026-11-21
-
-    section 2단계 핵심 기능
-    데이터 구축            :b1, 2026-11-16, 2026-12-02
-    인증·프로필            :b2, 2026-11-17, 2026-11-28
-    냉장고·재고            :b3, 2026-11-17, 2026-11-28
-    자체 LLM·RAG           :b4, 2026-11-17, 2026-12-02
-    냉장고 DL              :b5, 2026-11-23, 2026-11-28
-    식단·장보기·조리       :b6, 2026-11-23, 2026-12-02
-    운동·자세 판별         :b7, 2026-11-23, 2026-11-28
-    알레르기 필터          :b8, 2026-11-26, 2026-12-03
-    통합 검색              :b9, 2026-11-27, 2026-12-03
-
-    section 3단계 통합·연동
-    화면·API 연결          :c1, 2026-11-30, 2026-12-03
-    대시보드               :c2, 2026-11-30, 2026-12-03
-    AI·DL 연동             :c3, 2026-11-30, 2026-12-03
-    운영 환경 연동         :c4, 2026-11-30, 2026-12-03
-
-    section 4단계 테스트·배포
-    단위·통합 테스트       :d1, 2026-12-02, 2026-12-04
-    성능·장애 검증         :d2, 2026-12-07, 2026-12-09
-    FastAPI 전환           :d3, 2026-12-07, 2026-12-09
-    사용자 검수            :d4, 2026-12-07, 2026-12-10
-    배포·스모크            :d5, 2026-12-10, 2026-12-11
-    최종 시연              :milestone, d6, 2026-12-11, 0d
-```
-
+<p align="center">
+  <img src="docs/images/readme-schedule.png" alt="WBS 기준 일정: 1단계 기획·설계, 2단계 핵심 기능, 3단계 통합·연동, 4단계 테스트·배포 (2026-11-16 ~ 12-11)" width="100%">
+</p>
 <br>
 
 <a name="pipeline"></a>
@@ -279,25 +121,9 @@ gantt
 
 <p align="center"><code>main</code>에 머지되면 테스트와 통합 검사를 거쳐 EC2에 자동 배포됩니다. 전체 약 6분.</p>
 
-```mermaid
-flowchart LR
-    M["main 머지"] --> T["① 병렬 검사<br>backend · frontend · ai-service"]
-    T --> I["② 통합 검사<br>docker compose"]
-    I --> D["③ EC2 배포"]
-    D --> H["④ 배포 확인"]
-    T -.실패.-> X["배포 중단"]
-    I -.실패.-> X
-```
-
-<div align="center">
-
-| 이벤트 | 테스트 | 배포 |
-|---|:---:|:---:|
-| PR (`main` 대상) | ✅ | ❌ |
-| `main` push (PR 머지) | ✅ | ✅ 테스트 통과 시 |
-| 수동 실행 (Run workflow) | ✅ | ✅ 다시 배포할 때 |
-
-</div>
+<p align="center">
+  <img src="docs/images/readme-cicd.png" alt="CI/CD 파이프라인: 병렬 검사, 통합 검사, EC2 배포, 배포 확인 단계와 이벤트별 테스트·배포 규칙" width="100%">
+</p>
 
 <details>
 <summary><b>배포 규칙 · 한계 보기</b></summary>
