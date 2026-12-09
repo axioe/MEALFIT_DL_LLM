@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" width="1200" height="260" role="img" aria-label="MealFit - 냉장고 재고 기반 AI 식단 관리">
+  <rect width="1200" height="260" rx="16" fill="#12201a"/>
+  <g font-family="'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', Arial, sans-serif" text-anchor="middle">
+    <text x="600" y="118" font-size="76" font-weight="800" letter-spacing="4" fill="#3ccf85">MEALFIT</text>
+    <text x="600" y="170" font-size="28" font-weight="600" fill="#e8f5ee">/* 냉장고 재고에서 시작하는 AI 식단 관리 */</text>
+    <text x="600" y="214" font-size="20" fill="#8fb8a2">자체 LLM · RAG · 사진/영수증 인식 · 자세 판별</text>
+  </g>
+</svg>
