@@ -37,6 +37,8 @@ class ExpiryPredictionApiTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     TestUserFixture fixture;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.mealfit.domain.inventory.service.ExpiryPredictionService predictions;
 
     // 외부 AI 없이 실제 HTTP 클라이언트의 요청과 응답 계약을 검증함.
     @DynamicPropertySource static void configure(DynamicPropertyRegistry registry) throws Exception {
@@ -224,6 +226,25 @@ class ExpiryPredictionApiTest {
                 .content(json.writeValueAsString(Map.of("clientRequestId",UUID.randomUUID().toString(),"items",List.of(item)))))
                 .andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("select count(*) from inventory_lots where user_id=?",Integer.class,USER)).isEqualTo(count+1);
+    }
+
+    // 일괄 입고의 기준표 조회는 회원 잠금을 잡는 트랜잭션 밖에서 실행함.
+    @Test void batchStockInCallsAiOutsideTransaction() throws Exception {
+        String preview=json.writeValueAsString(Map.of("ingredientName","닭가슴살","storageLocation","FRIDGE","stockedOn",today().minusDays(1).toString()));
+        var response=json.readTree(mvc.perform(post(PREDICT).with(TestJwt.user(USER)).contentType(MediaType.APPLICATION_JSON)
+                .content(preview)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        var item=Map.of("ingredientName","닭가슴살","quantity",1,"unit","개","storageLocation","FRIDGE",
+                "stockedOn",today().minusDays(1).toString(),"acceptedExpiryProposalToken",response.get("proposalToken").asText());
+        var inTransaction=new ArrayList<Boolean>();
+        org.mockito.Mockito.doAnswer(call->{
+            inTransaction.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return call.callRealMethod();
+        }).when(predictions).previewStockIn(org.mockito.ArgumentMatchers.anyLong(),org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
+        mvc.perform(post(LOTS+"/batch").with(TestJwt.user(USER)).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("clientRequestId",UUID.randomUUID().toString(),"items",List.of(item)))))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.lots[0].expirySource").value("PREDICTED"));
+        assertThat(inTransaction).containsExactly(false);
     }
 
     // 직접 기한과 권장 제안 혼합·조건 변경·서버 장애는 입고 전체를 롤백함.
