@@ -17,6 +17,8 @@ services:
       # 로그인 토큰 서명 키(Base64, 디코딩 후 32바이트 이상). 없으면 서버가 뜨지 않는다
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET를 .env에 설정하세요 (openssl rand -base64 48)}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
+      # AI 응답을 기다리는 시간. 늘릴 때는 ai-service의 LLM_TIMEOUT_SECONDS보다 길게 둔다
+      AI_READ_TIMEOUT: ${AI_READ_TIMEOUT:-20s}
       # 운동 자세 판별 기능 플래그(기본 꺼짐). 운영 값은 서버 .env에만 둔다
       AI_POSE_ENABLED: ${AI_POSE_ENABLED:-false}
       # 레시피 검색(RAG 2단계) 기능 플래그(기본 꺼짐). 켜기 전 절차는 docs/recipe-search-rollout.md. 운영 값은 서버 .env에만 둔다
@@ -79,6 +81,8 @@ services:
       LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-18}
       # 영수증·사진 인식 원격 위임(비우면 컨테이너 안에서 처리). 운영 값은 서버 .env에만 둔다
       RECOGNITION_BASE_URL: ${RECOGNITION_BASE_URL:-}
+      # 원격 인식·자세 판정을 기다리는 시간(초). 비우면 12초
+      RECOGNITION_TIMEOUT_SECONDS: ${RECOGNITION_TIMEOUT_SECONDS:-}
       HOST: 0.0.0.0
       PORT: 8000
       TZ: Asia/Seoul
