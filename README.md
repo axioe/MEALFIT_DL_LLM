@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/readme-banner.svg" alt="MealFit - 냉장고 재고에서 시작하는 AI 식단 관리" width="100%">
+<img src="docs/images/readme-banner.svg" alt="MealFit - 냉장고를 열면, 오늘의 식단이 보입니다" width="100%">
 
 냉장고 재고를 기반으로 <b>자체 LLM</b>이 3끼 식단을 추천하고,<br>
 <b>사진·영수증 인식</b>으로 재고를 채우며, <b>자세 판별</b>로 운동을 돕는 식단 관리 웹 서비스
