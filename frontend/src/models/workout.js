@@ -1,3 +1,4 @@
+import { formatKoreanDate, formatWeekday } from '../lib/date.js'
 import { MUSCLE, MUSCLE_ROLE, SESSION_FOCUS, WORKOUT_LOG_STATUS } from '../lib/enums.js'
 import { EXERCISE_EQUIPMENT_LABEL, EXERCISE_FOCUS_LABEL, MUSCLE_LABEL, SESSION_FOCUS_LABEL } from '../lib/labels.js'
 
@@ -253,3 +254,45 @@ export function muscleLayerPixels(labelRgba, highlight) {
   return out
 }
 
+/**
+ * [첫 주] 루틴 시작일(startDate) 전 날짜인지. 가입·루틴 생성 전이라 계획이 없는 날이며 휴식일이 아니다.
+ * (요일은 주당 일수별로 고정이라, 주 중간에 루틴을 만들면 지나간 요일은 빠진다)
+ */
+export function isBeforeRoutineStart(routine, date) {
+  return Boolean(routine?.startDate && date) && date < routine.startDate
+}
+
+/** [첫 주] 요일 칩 옆 짧은 표시: 시작 전 / 휴식 / 없음 */
+export function dayChipNote(routine, day) {
+  if (isBeforeRoutineStart(routine, day?.date)) return '시작 전'
+  if (day?.isRestDay) return '휴식'
+  return ''
+}
+
+/** [첫 주] 운동이 없는 날 카드 문구. today는 'YYYY-MM-DD' */
+export function emptyDayText(routine, day, today) {
+  if (isBeforeRoutineStart(routine, day?.date)) {
+    return { title: '루틴 시작 전이에요', description: formatKoreanDate(routine.startDate) + '부터 루틴이 시작돼요. 그 전 날짜에는 운동 계획이 없어요.' }
+  }
+  if (day?.isRestDay) {
+    return { title: day.date === today ? '오늘은 쉬는 날이에요' : '이날은 쉬는 날이에요', description: '다른 요일을 선택하면 그날의 루틴을 볼 수 있어요.' }
+  }
+  return { title: '이날은 예정된 운동이 없어요', description: '다른 요일을 선택하면 그날의 루틴을 볼 수 있어요.' }
+}
+
+/**
+ * [첫 주] 루틴을 시작한 주에 운동일이 주당 일수보다 적을 때 안내 문구 (아니면 '').
+ * 예) 주 4일(월·화·목·금)을 수요일에 만들면 이번 주는 목·금 2일만 있다.
+ */
+export function firstWeekNotice(routine) {
+  const days = routine?.days ?? []
+  const target = routine?.daysPerWeek
+  if (!routine?.startDate || !target || !days.some((day) => day.date === routine.startDate)) return ''
+  const planned = days.filter((day) => day.sessionId && !day.isRestDay)
+  if (planned.length >= target) return ''
+  const start = formatWeekday(routine.startDate)
+  const next = '다음 주부터 주 ' + target + '일로 운동해요.'
+  if (planned.length === 0) return '이번 주는 ' + start + '부터 시작해 남은 운동일이 없어요. ' + next
+  const names = planned.map((day) => formatWeekday(day.date).slice(0, 1)).join('·')
+  return '이번 주는 ' + start + '부터 시작해 ' + names + ' ' + planned.length + '일만 있어요. ' + next
+}

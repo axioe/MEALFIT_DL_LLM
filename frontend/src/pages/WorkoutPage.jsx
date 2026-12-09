@@ -8,11 +8,11 @@ import { useExerciseMuscles } from '@/hooks/useExerciseMuscles'
 import { useWorkoutWeek } from '@/hooks/useWorkoutWeek'
 import { today, formatKoreanDate } from '@/lib/date'
 import { WORKOUT_LOG_STATUS } from '@/lib/enums'
-import { FOCUS_ADJUST_OPTIONS, buildLogBody, initialWorkoutLogForm, routineDayKey, canRemoveExercise, clampDoneSets, deriveLogStatus, exerciseChecklist, exerciseDoseText, exerciseProgressText, highlightedMuscles, muscleSummary, muscleTargetCodes, phaseOfField, sessionExerciseIndex, needsNewRoutine, sessionFocusLabel, sessionMinuteOptions } from '@/models/workout'
+import { FOCUS_ADJUST_OPTIONS, buildLogBody, initialWorkoutLogForm, routineDayKey, canRemoveExercise, clampDoneSets, deriveLogStatus, exerciseChecklist, exerciseDoseText, exerciseProgressText, highlightedMuscles, muscleSummary, muscleTargetCodes, phaseOfField, sessionExerciseIndex, needsNewRoutine, sessionFocusLabel, sessionMinuteOptions, dayChipNote, emptyDayText, firstWeekNotice } from '@/models/workout'
 
 const statusLabels = { COMPLETED: '완료', PARTIAL: '일부 수행', SKIPPED: '건너뜀' }
 
-function RoutineDay({ day, routineId, saved, canRecord, canSwap, busy, run }) {
+function RoutineDay({ day, routine, now, routineId, saved, canRecord, canSwap, busy, run }) {
   const [prompt, setPrompt] = useState('')
   const [started, setStarted] = useState(false)
   const [minutes, setMinutes] = useState(() => initialWorkoutLogForm(day, saved).minutes)
@@ -67,7 +67,7 @@ function RoutineDay({ day, routineId, saved, canRecord, canSwap, busy, run }) {
     const ok = await run({ action: 'log', body: buildLogBody(day.sessionId, rows, minutes) })
     if (ok) setStarted(false)
   }
-  if (!day.sessionId || day.isRestDay) return <section className="card mf-stack"><h2 className="mf-section-title">{day.isRestDay ? '오늘은 쉬는 날이에요' : '이날은 예정된 운동이 없어요'}</h2><p>다른 요일을 선택하면 그날의 루틴을 볼 수 있어요.</p></section>
+  if (!day.sessionId || day.isRestDay) { const empty = emptyDayText(routine, day, now); return <section className="card mf-stack"><h2 className="mf-section-title">{empty.title}</h2><p>{empty.description}</p></section> }
   return <div className="mf-two">
     <section className="card mf-stack"><span className="mf-status">{formatKoreanDate(day.date)} · {sessionFocusLabel(day.focusArea)}</span><h2 className="mf-title">{day.title}</h2>
       <div className="flex flex-wrap gap-2" aria-label="운동 시간 변경">{sessionMinuteOptions(day.durationMinutes).map(n => <button key={n} className="mf-chip" aria-pressed={day.durationMinutes === n} disabled={busy || blocked || started} onClick={() => { if (day.durationMinutes !== n) adjust(n + '분으로 변경') }}>{n}분</button>)}</div>
@@ -134,9 +134,10 @@ export function WorkoutPage() {
     {feedback && <p className="mf-note" role="status">{feedback}</p>}{failure && <p className="card" role="alert">{failure}</p>}
     {routine.isPending ? <p className="card" role="status">이번 주 루틴을 확인하고 있어요.</p> : routine.isError ? <div className="card mf-stack" role="alert"><p>{getErrorMessage(routine.error)}</p><button className="btn-secondary justify-self-start" onClick={() => routine.refetch()}>다시 조회</button></div> :
       needsNewRoutine(routine.data, now) ? <div className="card mf-stack"><h2 className="mf-section-title">이번 주 루틴을 만들어 볼까요?</h2><p>{routine.data?.routineId ? '지난 루틴 기간이 끝났어요. ' : ''}내 설정에 등록한 운동 조건을 반영해요.</p><div className="flex gap-2"><button className="btn-primary" disabled={change.isPending || routine.isFetching} onClick={() => run({ action: 'make' })}>이번 주 루틴 만들기</button><Link className="btn-secondary" to="/mypage">내 설정</Link></div></div> :
-      <><div className="flex flex-wrap gap-2" aria-label="요일별 루틴">{routine.data.days.map(item => <button className="mf-chip" key={item.date} aria-pressed={date === item.date} disabled={change.isPending} onClick={() => { setDate(item.date); setFeedback(''); setFailure('') }}>{formatKoreanDate(item.date)}</button>)}</div>
+      <><div className="flex flex-wrap gap-2" aria-label="요일별 루틴">{routine.data.days.map(item => <button className="mf-chip" key={item.date} aria-pressed={date === item.date} disabled={change.isPending} onClick={() => { setDate(item.date); setFeedback(''); setFailure('') }}>{formatKoreanDate(item.date)}{dayChipNote(routine.data, item) && <span className="ml-1 text-xs font-normal text-gray-500">{dayChipNote(routine.data, item)}</span>}</button>)}</div>
+        {firstWeekNotice(routine.data) && <p className="mf-note" role="status">{firstWeekNotice(routine.data)}</p>}
         {routine.data.notices?.map(note => <p key={note} className="mf-note">{note}</p>)}
-        {day && <RoutineDay key={routineDayKey(day, saved)} day={day} routineId={routine.data.routineId} saved={saved} canRecord={day.date <= now && summary.isSuccess}
+        {day && <RoutineDay key={routineDayKey(day, saved)} day={day} routine={routine.data} now={now} routineId={routine.data.routineId} saved={saved} canRecord={day.date <= now && summary.isSuccess}
           canSwap={day.date >= now && summary.isSuccess && !saved?.status}
           busy={change.isPending || routine.isFetching || summary.isFetching} run={run} />}
         {summary.isError && <div className="mf-note" role="alert">운동 기록을 확인하지 못했어요.<button className="btn-secondary" onClick={() => summary.refetch()}>기록 다시 조회</button></div>}
