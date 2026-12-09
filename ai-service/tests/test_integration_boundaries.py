@@ -14,7 +14,7 @@ class IntegrationBoundaryTests(unittest.TestCase):
     def test_concurrent_daily_and_quick_requests_keep_separate_contracts(self):
         barrier = Barrier(2)
 
-        def daily(body, key, model):
+        def daily(body, key, model, timeout=None):
             self.assertIn('mealTypes', body)
             self.assertNotIn('selectedIngredients', body)
             barrier.wait(timeout=5)
