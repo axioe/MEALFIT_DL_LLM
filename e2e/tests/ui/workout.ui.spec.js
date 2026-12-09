@@ -32,7 +32,11 @@ test('BB-WO-14 화면에서 오늘 운동을 15분으로 바꾸고 완료를 기
   expect(parseInt(adjustedText, 10)).toBeLessThanOrEqual(15)
 
   await page.getByRole('button', { name: '운동 시작' }).click()
-  await page.getByLabel('수행 상태').selectOption('COMPLETED')
+  // 수행 상태는 운동별 체크·세트 수로 계산된다 (전부 완료 → 완료)
+  await page.getByRole('button', { name: '전부 완료' }).click()
+  const items = page.getByRole('list', { name: '운동별 수행 기록' }).getByRole('checkbox')
+  await expect(items.first()).toBeChecked()
+  await expect(page.getByRole('status').filter({ hasText: '수행 상태 · 완료' })).toBeVisible()
   await page.getByLabel('실제로 운동한 시간 (분)').fill('15')
   await page.getByRole('button', { name: '운동 기록 저장' }).click()
   await expect(page.getByRole('status').filter({ hasText: '운동 기록을 저장했어요' })).toBeVisible()
@@ -62,8 +66,13 @@ test('BB-WO-15 화면에서 위험 신호를 입력하면 119 안내가 뜨고 �
   await capture(page, testInfo, 'BB-WO-15')
 
   await page.getByRole('button', { name: '건너뜀 기록' }).click()
-  await expect(page.getByLabel('수행 상태')).toHaveValue('SKIPPED')
-  await expect(page.getByLabel('수행 상태')).toBeDisabled()
+  // 위험 신호로 차단된 세션은 모든 운동이 0세트로 고정되고 건너뜀으로만 기록된다
+  await expect(page.getByRole('status').filter({ hasText: '수행 상태 · 건너뜀' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '전부 완료' })).toBeDisabled()
+  const items = page.getByRole('list', { name: '운동별 수행 기록' }).getByRole('checkbox')
+  await expect(items.first()).toBeDisabled()
+  await expect(items.first()).not.toBeChecked()
+  await expect(page.getByLabel('실제로 운동한 시간 (분)')).toHaveCount(0)
   await page.getByRole('button', { name: '운동 기록 저장' }).click()
   await expect(page.getByText('기록 · 건너뜀')).toBeVisible()
 })
