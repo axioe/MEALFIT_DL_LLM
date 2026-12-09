@@ -8,7 +8,7 @@
 [![서비스 바로가기](https://img.shields.io/badge/서비스_바로가기-mealfitdl.duckdns.org-2f8f5b?style=for-the-badge)](https://mealfitdl.duckdns.org)
 [![로컬 실행](https://img.shields.io/badge/로컬_실행-docs-555555?style=for-the-badge)](docs/local-setup.md)
 
-[🏆 핵심 성과](#results) · [🧩 핵심 기능](#features) · [🛠 기술 스택](#stack) · [👥 팀 구성](#team) · [🔁 작업 파이프라인](#pipeline) · [🚀 CI/CD](#cicd)
+[🏆 핵심 성과](#results) · [🧩 핵심 기능](#features) · [🛠 기술 스택](#stack) · [👥 팀 구성](#team) · [📅 일정](#schedule) · [🔁 작업 파이프라인](#pipeline) · [🚀 CI/CD](#cicd)
 
 </div>
 
@@ -211,6 +211,55 @@ flowchart LR
 - 운영 반영을 맡아 머지 전에 운영 DB 스냅샷을 만들었다.
 
 </details>
+
+<br>
+
+<a name="schedule"></a>
+<h2 align="center">📅 일정</h2>
+
+<p align="center"><sub>2026-11-16 ~ 12-11 · WBS(2026-12-08) 계획 기준 · 완료일 포함</sub></p>
+
+```mermaid
+%%{init: {"gantt": {"leftPadding": 120, "barHeight": 22, "barGap": 6, "topPadding": 44, "fontSize": 12, "sectionFontSize": 13, "gridLineStartPadding": 30}}}%%
+gantt
+    dateFormat YYYY-MM-DD
+    axisFormat %m/%d
+    tickInterval 1week
+    weekday monday
+    todayMarker off
+
+    section 1단계 기획·설계
+    착수 산출물            :a1, 2026-11-16, 2026-11-21
+    분석                   :a2, 2026-11-16, 2026-11-19
+    설계                   :a3, 2026-11-16, 2026-11-21
+    결정 항목 D14–D20      :a4, 2026-11-18, 2026-11-28
+    개발 환경              :a5, 2026-11-17, 2026-11-21
+
+    section 2단계 핵심 기능
+    데이터 구축            :b1, 2026-11-16, 2026-12-02
+    인증·프로필            :b2, 2026-11-17, 2026-11-28
+    냉장고·재고            :b3, 2026-11-17, 2026-11-28
+    자체 LLM·RAG           :b4, 2026-11-17, 2026-12-02
+    냉장고 DL              :b5, 2026-11-23, 2026-11-28
+    식단·장보기·조리       :b6, 2026-11-23, 2026-12-02
+    운동·자세 판별         :b7, 2026-11-23, 2026-11-28
+    알레르기 필터          :b8, 2026-11-26, 2026-12-03
+    통합 검색              :b9, 2026-11-27, 2026-12-03
+
+    section 3단계 통합·연동
+    화면·API 연결          :c1, 2026-11-30, 2026-12-03
+    대시보드               :c2, 2026-11-30, 2026-12-03
+    AI·DL 연동             :c3, 2026-11-30, 2026-12-03
+    운영 환경 연동         :c4, 2026-11-30, 2026-12-03
+
+    section 4단계 테스트·배포
+    단위·통합 테스트       :d1, 2026-12-02, 2026-12-04
+    성능·장애 검증         :d2, 2026-12-07, 2026-12-09
+    FastAPI 전환           :d3, 2026-12-07, 2026-12-09
+    사용자 검수            :d4, 2026-12-07, 2026-12-10
+    배포·스모크            :d5, 2026-12-10, 2026-12-11
+    최종 시연              :milestone, d6, 2026-12-11, 0d
+```
 
 <br>
 
