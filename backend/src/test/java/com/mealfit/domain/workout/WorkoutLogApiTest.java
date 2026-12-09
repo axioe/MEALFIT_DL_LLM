@@ -265,4 +265,165 @@ class WorkoutLogApiTest {
         WorkoutRoutine savedNewRoutine = routineRepository.findById(newRoutine.get("routineId").asLong()).orElseThrow();
         assertThat(savedNewRoutine.getIntensityCap()).isEqualTo(2);
     }
+
+    // [운동기록] 운동별 수행 결과 (V22 workout_log_items)
+
+    private static final String TWO_ITEMS = "["
+        + "{\"phase\":\"WARM_UP\",\"code\":\"JUMPING_JACK\",\"name\":\"점핑잭\",\"sets\":1,\"reps\":null,\"seconds\":60,\"restSeconds\":0},"
+        + "{\"phase\":\"MAIN\",\"code\":\"BW_SQUAT\",\"name\":\"맨몸 스쿼트\",\"sets\":3,\"reps\":12,\"seconds\":null,\"restSeconds\":60}"
+        + "]";
+
+    private WorkoutSession createTwoItemSession(long userId, long routineId, LocalDate date) {
+        return sessionRepository.save(WorkoutSession.builder()
+            .routineId(routineId)
+            .userId(userId)
+            .sessionDate(date)
+            .focusArea("LOWER")
+            .title("하체 15분")
+            .plannedMinutes(15)
+            .items(TWO_ITEMS)
+            .source("RULE")
+            .build());
+    }
+
+    private Map<String, Object> resultsBody(Long sessionId, Integer actualMinutes, int warmUpSets, int squatSets) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("sessionId", sessionId);
+        if (actualMinutes != null) {
+            body.put("actualMinutes", actualMinutes);
+        }
+        body.put("exerciseResults", List.of(
+            Map.of("code", "JUMPING_JACK", "doneSets", warmUpSets),
+            Map.of("code", "BW_SQUAT", "doneSets", squatSets)
+        ));
+        return body;
+    }
+
+    @Test
+    void 운동별_세트를_보내면_상태를_자동으로_정하고_운동별_결과를_저장한다() throws Exception {
+        WorkoutRoutine routine = createManualRoutine(USER, TODAY.minusDays(3));
+        WorkoutSession session = createTwoItemSession(USER, routine.getId(), TODAY);
+
+        // 스쿼트 3세트 중 2세트만 → 일부 수행. 요청 status(COMPLETED)는 무시된다
+        Map<String, Object> partial = resultsBody(session.getId(), 12, 1, 2);
+        partial.put("status", "COMPLETED");
+        record(USER, partial)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("PARTIAL"))
+            .andExpect(jsonPath("$.actualMinutes").value(12))
+            .andExpect(jsonPath("$.exerciseResults.length()").value(2))
+            .andExpect(jsonPath("$.exerciseResults[0].phase").value("WARM_UP"))
+            .andExpect(jsonPath("$.exerciseResults[1].name").value("맨몸 스쿼트"))
+            .andExpect(jsonPath("$.exerciseResults[1].plannedSets").value(3))
+            .andExpect(jsonPath("$.exerciseResults[1].doneSets").value(2));
+
+        // 전부 수행 → 완료 (시간 미입력이면 예정 시간)
+        record(USER, resultsBody(session.getId(), null, 1, 3))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.actualMinutes").value(15));
+
+        // 한 세트도 안 함 → 건너뜀 (시간 0)
+        record(USER, resultsBody(session.getId(), null, 0, 0))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SKIPPED"))
+            .andExpect(jsonPath("$.actualMinutes").value(0))
+            .andExpect(jsonPath("$.exerciseResults[1].doneSets").value(0));
+
+        // 정정 후에도 기록은 1건이고, 운동별 결과는 최신 값으로 바뀐다
+        record(USER, resultsBody(session.getId(), 10, 0, 3)).andExpect(status().isOk());
+        em.flush();
+        em.clear();
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select i.sort_order, i.exercise_code, i.planned_sets, i.done_sets
+            from workout_log_items i join workout_logs l on l.id = i.log_id
+            where l.session_id = ? order by i.sort_order
+            """, session.getId());
+        assertThat(rows).hasSize(2);
+        assertThat(((Number) rows.get(0).get("done_sets")).intValue()).isZero();
+        assertThat(((Number) rows.get(1).get("done_sets")).intValue()).isEqualTo(3);
+
+        // 주간 현황에 운동별 결과가 함께 온다
+        String json = mvc.perform(get(LOG_PATH + "/summary").with(user(USER)).param("week", TODAY.toString()))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        JsonNode item = null;
+        for (JsonNode node : mapper.readTree(json).get("items")) {
+            if (node.get("sessionId").asLong() == session.getId()) {
+                item = node;
+            }
+        }
+        assertThat(item).isNotNull();
+        assertThat(item.get("status").asText()).isEqualTo("PARTIAL");
+        assertThat(item.get("exerciseResults")).hasSize(2);
+        assertThat(item.get("exerciseResults").get(0).get("doneSets").asInt()).isZero();
+    }
+
+    @Test
+    void 운동별_결과가_세션과_다르거나_계획세트를_넘으면_거절한다() throws Exception {
+        WorkoutRoutine routine = createManualRoutine(USER, TODAY.minusDays(3));
+        WorkoutSession session = createTwoItemSession(USER, routine.getId(), TODAY);
+
+        // 운동 개수가 다름
+        Map<String, Object> missing = new HashMap<>();
+        missing.put("sessionId", session.getId());
+        missing.put("exerciseResults", List.of(Map.of("code", "BW_SQUAT", "doneSets", 3)));
+        record(USER, missing)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("WORKOUT_008"));
+
+        // 순서·코드가 다름
+        Map<String, Object> swapped = new HashMap<>();
+        swapped.put("sessionId", session.getId());
+        swapped.put("exerciseResults", List.of(
+            Map.of("code", "BW_SQUAT", "doneSets", 1),
+            Map.of("code", "JUMPING_JACK", "doneSets", 1)));
+        record(USER, swapped)
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("WORKOUT_008"));
+
+        // 계획 세트 초과
+        record(USER, resultsBody(session.getId(), 10, 1, 4))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("WORKOUT_008"));
+
+        // 음수 세트는 입력 검증에서 거절
+        record(USER, resultsBody(session.getId(), 10, 1, -1))
+            .andExpect(status().isBadRequest());
+
+        // 운동별 결과도 상태도 없음
+        record(USER, Map.of("sessionId", session.getId()))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("WORKOUT_008"));
+
+        assertThat(logRepository.findByUserIdAndSessionId(USER, session.getId())).isEmpty();
+    }
+
+    @Test
+    void 위험차단_세션은_운동별로_한세트라도_하면_거절하고_전부_0이면_건너뜀으로_저장한다() throws Exception {
+        WorkoutRoutine routine = createManualRoutine(USER, TODAY.minusDays(3));
+        WorkoutSession session = createTwoItemSession(USER, routine.getId(), TODAY);
+        session.blockByEmergency(com.mealfit.domain.workout.model.SessionAdjustment.EMERGENCY_NOTE);
+        sessionRepository.flush();
+
+        record(USER, resultsBody(session.getId(), 5, 1, 0))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("WORKOUT_007"));
+
+        record(USER, resultsBody(session.getId(), null, 0, 0))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SKIPPED"));
+    }
+
+    @Test
+    void 운동별_결과없이_다시_기록하면_예전방식으로_저장되고_운동별_결과는_비워진다() throws Exception {
+        WorkoutRoutine routine = createManualRoutine(USER, TODAY.minusDays(3));
+        WorkoutSession session = createTwoItemSession(USER, routine.getId(), TODAY);
+
+        record(USER, resultsBody(session.getId(), 10, 1, 2)).andExpect(status().isOk());
+        record(USER, Map.of("sessionId", session.getId(), "status", "COMPLETED", "actualMinutes", 14))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.exerciseResults.length()").value(0));
+    }
 }

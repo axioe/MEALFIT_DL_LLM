@@ -209,7 +209,7 @@ class ReceiptUnitService(LabelOcrService):
                 if stream is not None:
                     try:
                         stream.close()
-                    except OSError:
+                    except (OSError, ValueError):
                         pass
 
     # 생략·실패를 포함한 보조 처리 시간을 원문 없이 측정함
@@ -234,15 +234,19 @@ class ReceiptUnitService(LabelOcrService):
             if self.process is None or self.process.poll() is not None:
                 self.close()
                 return {**result, 'status': 'UNAVAILABLE'}
-            crops = []
+            # 범위를 벗어나거나 너무 큰 영역은 그 대상만 건너뜀. 결과는 실제로 보낸 대상(sent)과 순서대로 짝지음
+            crops, sent = [], []
             for target in targets[:REREAD_LIMIT]:
                 x1, y1, x2, y2 = target['box']
                 if x1 >= image.width or y1 >= image.height or y2-y1 > 280:
-                    return result
+                    continue
                 crop = image.crop((max(0, int(x1)-4), max(0, int(y1)-4), min(image.width, int(x2)+4), min(image.height, int(y2)+4)))
                 buffer = io.BytesIO()
                 crop.save(buffer, format='PNG')
                 crops.append(dict(image=base64.b64encode(buffer.getvalue()).decode('ascii')))
+                sent.append(target)
+            if not crops:
+                return result
             remaining = min(1-(time.perf_counter()-started), deadline-time.perf_counter()-.05)
             if remaining <= .05:
                 return result
@@ -256,7 +260,7 @@ class ReceiptUnitService(LabelOcrService):
                 self.close()
                 return {**result, 'status': 'ERROR'}
             candidates = []
-            for target, observed in zip(targets, message['results']):
+            for target, observed in zip(sent, message['results']):
                 score, text = observed.get('confidence'), observed.get('text')
                 if (isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(score)
                         or not .8 <= score <= 1 or not isinstance(text, str) or len(text) > 256):
@@ -274,7 +278,7 @@ class ReceiptUnitService(LabelOcrService):
             return dict(status='SUCCESS', candidates=candidates, regions=len(crops), elapsedMs=round((time.perf_counter()-started)*1000))
         except queue.Empty:
             self.close()
-            return {**result, 'status': 'TIMEOUT', 'regions': len(targets[:4])}
+            return {**result, 'status': 'TIMEOUT', 'regions': len(crops)}
         except (OSError, ValueError, TypeError, AttributeError):
             self.close()
             return {**result, 'status': 'ERROR'}

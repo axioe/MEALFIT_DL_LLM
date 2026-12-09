@@ -139,6 +139,26 @@ class WorkoutSessionAdjustApiTest {
     }
 
     @Test
+    void 시간칩_15분_조정후_세션시간은_목표값_15분으로_저장된다() throws Exception {
+        // 화면 시간 칩은 [15, 30, durationMinutes]를 그린다. 추정치(14분 등)가 오면 "14분 15분"으로 갈라진다
+        JsonNode routine = createRoutine(USER, "beginner", 3, 30, List.of("dumbbell"));
+        long routineId = routine.get("routineId").asLong();
+
+        JsonNode res = mapper.readTree(adjust(USER, routineId, NEXT_MONDAY, "15분으로 변경")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.adjusted").value(true))
+            .andReturn().getResponse().getContentAsString());
+        assertThat(res.get("day").get("durationMinutes").asInt()).isEqualTo(15);
+
+        em.flush();
+        Integer stored = jdbc.queryForObject("""
+            select planned_minutes from workout_sessions
+            where routine_id = ? and session_date = ? and active_key is not null
+            """, Integer.class, routineId, NEXT_MONDAY);
+        assertThat(stored).isEqualTo(15);
+    }
+
+    @Test
     void 통증부위_문장조정시_해당부위_부담운동을_제외하고_안내를_반환한다() throws Exception {
         JsonNode routine = createRoutine(USER, "beginner", 3, 30, List.of("dumbbell"));
         long routineId = routine.get("routineId").asLong();

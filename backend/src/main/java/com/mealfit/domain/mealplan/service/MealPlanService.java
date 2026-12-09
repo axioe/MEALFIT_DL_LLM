@@ -190,6 +190,7 @@ public class MealPlanService {
      */
     @Transactional
     public MealPlanConfirmResponse confirm(Long userId, Long mealPlanId) {
+        shoppingListService.lockUser(userId);
         MealPlan plan = lockPlan(userId, mealPlanId);
         plan.getStatus().validateTransition(MealPlanStatus.CONFIRMED);
         Recipe recipe = plan.getRecipe();
@@ -225,6 +226,7 @@ public class MealPlanService {
      */
     @Transactional
     public MealPlanResponse cancel(Long userId, Long mealPlanId) {
+        shoppingListService.lockUser(userId);
         MealPlan plan = lockPlan(userId, mealPlanId);
         if (cookingEventRepository.existsByMealPlanIdAndStatus(plan.getId(), CookingStatus.COOKED)) {
             throw new BusinessException(ErrorCode.MEAL_PLAN_ALREADY_COOKED);

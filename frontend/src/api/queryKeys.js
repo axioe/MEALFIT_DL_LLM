@@ -52,6 +52,9 @@ export const queryKeys = {
     current: (week) => ['workout', 'current', week ?? null],
     logs: (from, to) => ['workout', 'logs', from ?? null, to ?? null],
     summary: (week) => ['workout', 'summary', week ?? null],
+    alternatives: (routineId, date, index, q) => ['workout', 'alternatives', routineId, date, index, q ?? ''],
+    additions: (routineId, date, phase, q) => ['workout', 'additions', routineId, date, phase, q ?? ''],
+    muscles: ['workout', 'muscles'],
   },
   // [섭취기록] 날짜별 섭취 기록 쿼리 키
   intake: {

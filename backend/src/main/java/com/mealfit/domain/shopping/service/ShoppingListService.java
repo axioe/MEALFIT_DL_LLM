@@ -14,6 +14,7 @@ import com.mealfit.domain.recipe.entity.Recipe;
 import com.mealfit.domain.recipe.entity.RecipeIngredient;
 import com.mealfit.domain.shopping.entity.ShoppingItem;
 import com.mealfit.domain.shopping.repository.ShoppingItemRepository;
+import com.mealfit.domain.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ public class ShoppingListService {
     private final MealPlanRepository mealPlanRepository;
     private final CookingEventRepository cookingEventRepository;
     private final InventoryLotRepository inventoryLotRepository;
+    private final UserRepository userRepository;
 
     /** 재료명 + 기본 단위(g, ml, 개 …) */
     private record Key(String ingredientName, String unit) {
@@ -60,9 +62,19 @@ public class ShoppingListService {
         }
     }
 
+    /**
+     * 같은 회원의 장보기 계산을 한 번에 하나씩 처리한다. 동시에 계산하면 같은 재료가 두 줄 생긴다.
+     * 교착을 피하려면 계산을 부르는 쪽은 식단·장보기 행을 잠그기 전에 먼저 호출한다.
+     */
+    @Transactional
+    public void lockUser(Long userId) {
+        userRepository.findByIdForUpdate(userId);
+    }
+
     /** 식단 확정·취소 후 호출한다. 다시 계산한 장보기 목록 전체를 돌려준다. */
     @Transactional
     public List<ShoppingItem> recalculate(Long userId, LocalDate today) {
+        lockUser(userId);
         Map<Key, TreeMap<LocalDate, BigDecimal>> needs = sumNeeds(userId, today);
         Map<Key, List<Stock>> stock = new HashMap<>();
         Map<Key, BigDecimal> minStock = new HashMap<>();

@@ -169,6 +169,11 @@ public enum ErrorCode {
             "위험 신호로 중단된 세션은 완료 또는 일부 완료로 기록할 수 없습니다."),
     WORKOUT_LOG_INVALID_INPUT(HttpStatus.BAD_REQUEST, "WORKOUT_008",
             "운동 기록 입력값이 올바르지 않습니다."),
+    // [운동교체] 시작 전 운동 바꾸기
+    WORKOUT_SWAP_NOT_ALLOWED(HttpStatus.CONFLICT, "WORKOUT_009",
+            "지금은 이 세션의 운동을 바꿀 수 없습니다."),
+    WORKOUT_SWAP_INVALID(HttpStatus.BAD_REQUEST, "WORKOUT_010",
+            "이 운동으로는 바꿀 수 없습니다."),
 
     // 운동 자세 판별 (FR-WORK-05, AI-05). AI 서비스 오류 내용은 노출하지 않고 이 코드로 바꾼다
     WORKOUT_POSE_INVALID_INPUT(HttpStatus.BAD_REQUEST, "WORKOUT_POSE_001",

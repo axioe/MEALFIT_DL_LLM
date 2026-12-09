@@ -16,9 +16,11 @@ RESTRICTED = json.dumps([dict(m, ingredients=[{'name': '땅콩버터', 'quantity
 class MealPlanGraphTest(unittest.TestCase):
     def make(self, outputs, retries=1, budget=18.0):
         self.calls = []
+        self.timeouts = []
 
-        def generator(body, url, model):
+        def generator(body, url, model, timeout=None):
             self.calls.append(body)
+            self.timeouts.append(timeout)
             out = outputs[min(len(self.calls) - 1, len(outputs) - 1)]
             if isinstance(out, Exception):
                 raise out
@@ -42,6 +44,20 @@ class MealPlanGraphTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(self.calls), 2)
         self.assertIn('retryFeedback', self.calls[1])
+
+    def test_retry_waits_only_for_the_remaining_time(self):
+        from mealfit_ai.services import meal_plan_graph, meal_plan_service
+        ticks = iter([0.0, 8.5, 8.5, 10.0])  # 첫 호출 8.5초, 재시도 1.5초
+        outputs, timeouts = iter([BAD, GOOD]), []
+
+        def generator(body, url, model, timeout=None):
+            timeouts.append(timeout)
+            return next(outputs)
+
+        meal_plan_graph.run(meal_plan_service.validate_request(request_body(), date(2026, 10, 22)),
+                            generator, meal_plan_service.validate_response, '', 'm',
+                            max_retries=1, budget=18.0, clock=lambda: next(ticks))
+        self.assertEqual(timeouts, [None, 11.0])  # 18 + 1.5 - 8.5
 
     def test_restricted_ingredient_is_retried_then_accepted(self):
         self.assertEqual(self.post(self.make([RESTRICTED, GOOD])).status_code, 200)

@@ -30,7 +30,7 @@ class MealServiceTest(unittest.TestCase):
         self.result = response_body()
         self.received = []
 
-        def generator(body, key, model):
+        def generator(body, key, model, timeout=None):
             self.received.append(body)
             return json.dumps(self.result, ensure_ascii=False)
 
@@ -126,7 +126,7 @@ class MealServiceTest(unittest.TestCase):
 
     def test_malformed_json_response_and_empty_result(self):
         for raw in ('not json', '{}', '[]', 'null'):
-            self.app.state.config['MEAL_GENERATOR'] = lambda *args: raw
+            self.app.state.config['MEAL_GENERATOR'] = lambda *args, **kwargs: raw
             self.assertEqual(self.post().status_code, 502)
 
     def test_timeout_uses_existing_error_contract(self):

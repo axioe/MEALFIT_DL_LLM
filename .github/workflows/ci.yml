@@ -189,13 +189,15 @@ jobs:
           for i in $(seq 1 60); do
             web=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/ || true)
             api=$(curl -s -o /dev/null -w '%{http_code}' http://localhost/api/v1/health-check || true)
-            if [ "$web" = "200" ] && [ "${api:0:1}" = "4" ]; then
-              echo "통합 검사 통과 (web=$web, api=$api)"
+            # ai-service는 외부에 열지 않으므로 컨테이너 안에서 /health를 확인한다
+            docker exec mealfit-ai python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)" > /dev/null 2>&1 && ai=ok || ai=down
+            if [ "$web" = "200" ] && [ "${api:0:1}" = "4" ] && [ "$ai" = "ok" ]; then
+              echo "통합 검사 통과 (web=$web, api=$api, ai=$ai)"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::컨테이너가 응답하지 않습니다 (web=$web, api=$api)"
+          echo "::error::컨테이너가 응답하지 않습니다 (web=$web, api=$api, ai=$ai)"
           exit 1
       - name: Container logs
         if: failure()
@@ -261,11 +263,12 @@ jobs:
             # -L: HTTPS가 켜지면 80이 https 도메인으로 이동하므로 따라가서 확인한다
             web=$(curl -sL -o /dev/null -w '%{http_code}' "http://$EC2_HOST/" || true)
             api=$(curl -sL -o /dev/null -w '%{http_code}' "http://$EC2_HOST/api/v1/health-check" || true)
-            if [ "$web" = "200" ] && [ "${api:0:1}" = "4" ]; then
-              echo "배포 완료: http://$EC2_HOST (web=$web, api=$api)"
+            ssh -i ~/.ssh/ec2.pem ubuntu@"$EC2_HOST" "docker exec mealfit-ai python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\"" > /dev/null 2>&1 && ai=ok || ai=down
+            if [ "$web" = "200" ] && [ "${api:0:1}" = "4" ] && [ "$ai" = "ok" ]; then
+              echo "배포 완료: http://$EC2_HOST (web=$web, api=$api, ai=$ai)"
               exit 0
             fi
             sleep 5
           done
-          echo "::error::서버가 응답하지 않습니다 (web=$web, api=$api). 서버에서 docker logs mealfit-backend 로 원인을 확인하세요"
+          echo "::error::서버가 응답하지 않습니다 (web=$web, api=$api, ai=$ai). 서버에서 docker logs mealfit-backend, mealfit-ai 로 원인을 확인하세요"
           exit 1
